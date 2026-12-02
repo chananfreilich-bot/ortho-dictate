@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Ortho Dictate for Smilecloud
 // @namespace    ortho-dictate
-// @version      1.14
+// @version      1.15
 // @description  Orthodontic voice dictation with consult/adjustment/bonding/etc. templates; inserts the note into the Smilecloud notes box.
 // @include      /^https?:\/\/([^\/]*\.)?smilecloud[^\/]*\/.*$/
 // @include      /^https?:\/\/([^\/]*\.)?smile-cloud[^\/]*\/.*$/
@@ -23,7 +23,7 @@
   /* aliases: spoken names that jump to this field, def: default text,   */
   /* optional: only printed when filled                                   */
   /* ------------------------------------------------------------------ */
-  const VERSION = '1.14';
+  const VERSION = '1.15';
   const ARCH_GUARD = true; // marks aliases that must not fire when followed by right/left/and
   const NV = { key: 'nv', label: 'Next Visit', short: 'NV', aliases: ['next visit', 'next appointment', { say: 'nv', mid: true }, { say: 'n v', mid: true }] };
   const NOTES = { key: 'notes', label: 'Notes', aliases: ['notes', 'note', 'comments', 'other'], optional: true };
@@ -124,6 +124,11 @@
       ]
     }
   ];
+
+  // consult order (Dr. Freilich's exam sequence)
+  const CONSULT_ORDER = ['cc', 'ldv', 'dentist', 'skel', 'trans', 'div', 'dentition', 'angle', 'canine', 'xb', 'ob', 'oj', 'max', 'mand',
+    'umid', 'lmid', 'cos', 'missing', 'impacted', 'oh', 'habits', 'tmj', 'sleep', 'tx', 'txp', 'time', 'ext', 'ref', 'nv', 'notes'];
+  DEFAULT_TEMPLATES[0].fields.sort((a, b) => CONSULT_ORDER.indexOf(a.key) - CONSULT_ORDER.indexOf(b.key));
 
   /* ------------------------------------------------------------------ */
   /* NORMALIZER                                                           */
@@ -404,7 +409,7 @@
     'cement', 'remove', 'removal', 'delivery', 'deliver', 'reviewed', 'instructed', 'hygiene', 'material', 'retention', 'airway'];
   const MID_WINDOW = 6; // generic one-word names: mid-sentence, only jump forward up to this many fields
   // distinctive one-word names that may jump to their field from anywhere, in any order
-  const ANY_SINGLE = ['overbite', 'overjet', 'overjets', 'crossbite', 'crossbites', 'transverse', 'divergence', 'dentition',
+  const ANY_SINGLE = ['sleep', 'overbite', 'overjet', 'overjets', 'crossbite', 'crossbites', 'transverse', 'divergence', 'dentition',
     'tmj', 'ldv', 'txp', 'dentist', 'skeletal', 'elastics', 'repositioned', 'reposition', 'separators', 'retainers'];
   // a field name right after one of these words is part of the sentence, not a field jump ("posterior crossbite", "big overjet")
   const CONTENT_BEFORE = ['posterior', 'anterior', 'lateral', 'unilateral', 'bilateral', 'buccal', 'lingual', 'scissor', 'single',
@@ -682,7 +687,10 @@
       let rest = '', restKey = null;
       if (f.roman && empty(key) && depth < 6) {
         const g = text.match(CLASS_GRAMMAR);
-        if (g && g[2]) { text = g[1]; rest = g[2]; restKey = keys[keys.indexOf(key) + 1]; }
+        if (g && g[2]) {
+          text = g[1]; rest = g[2]; restKey = keys[keys.indexOf(key) + 1];
+          if (key === 'canine' && has('ob')) restKey = /^(?:none|no\b|anterior|posterior|bilateral|right posterior|left posterior)/i.test(rest) && has('xb') ? 'xb' : 'ob';
+        }
       }
       if ((key === 'tx' || key === 'txp') && has('time')) {
         text = text.replace(DURATION, (m, d) => {
