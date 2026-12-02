@@ -15,7 +15,7 @@
   /* aliases: spoken names that jump to this field, def: default text,   */
   /* optional: only printed when filled                                   */
   /* ------------------------------------------------------------------ */
-  const VERSION = '1.11';
+  const VERSION = '1.12';
   const ARCH_GUARD = true; // marks aliases that must not fire when followed by right/left/and
   const NV = { key: 'nv', label: 'Next Visit', short: 'NV', aliases: ['next visit', 'next appointment', { say: 'nv', mid: true }, { say: 'n v', mid: true }] };
   const NOTES = { key: 'notes', label: 'Notes', aliases: ['notes', 'note', 'comments', 'other'], optional: true };
@@ -246,7 +246,22 @@
     for (let i = 0; i < 3; i++) s = s.replace(new RegExp('\\b(\\ds)(,?\\s+(?:and|&)?\\s*)' + PLR + '\\b', 'gi'), (m, a, j, w) => a + j + PL[w.toLowerCase()] + 's');
     // primary-tooth letters as heard: "sea/see" = C, "ease" = E, "CNE" = C and E
     s = s.replace(/\bc\s*n\s*e\b/gi, 'C and E').replace(/\bc\s*&\s*e\b/gi, 'C and E');
-    s = s.replace(/\b(upper|lower)\s+(?:seas|sees|cees|c's|cs)\s+(?:these|to|through|thru|-)\s*(?:ease|e's|es|ees)?(?=\s|$|[,.])/gi, (m, a) => archLetter(a) + 'C-Es');
+    // primary teeth said as letters: "upper sees disease" / "upper C's D's and E's" -> "UCs, Ds, and Es"
+    s = s.replace(/\b(upper|lower)\s+(?:seas|sees|cees|c's|cs)\s+(?:to|through|thru|-)\s*(?:ease|e's|es|ees)(?=\s|$|[,.])/gi, (m, a) => archLetter(a) + 'C-Es');
+    {
+      const LT = { sees: 'C', seas: 'C', cees: 'C', "c's": 'C', cs: 'C', dees: 'D', "d's": 'D', ds: 'D', these: 'D', ease: 'E', "e's": 'E', es: 'E', ees: 'E',
+        disease: 'DE', diseases: 'DE', deceased: 'DE', seeds: 'CD', "b's": 'B', bees: 'B', bs: 'B' };
+      const TOK = "(?:sees|seas|cees|c's|cs|dees|d's|ds|these|ease|e's|es|ees|disease|diseases|deceased|seeds|b's|bees|bs)";
+      s = s.replace(new RegExp('\\b(upper|lower|primary|baby)\\s+(' + TOK + '(?:(?:\\s*,\\s*|\\s+)(?:and\\s+|&\\s+)?' + TOK + ')*)\\b', 'gi'), (m, a, seq) => {
+        const letters = [];
+        seq.toLowerCase().split(/[\s,&]+/).filter(w => w && w !== 'and').forEach(w => (LT[w] || '').split('').forEach(l => { if (!letters.includes(l)) letters.push(l); }));
+        if (!letters.length) return m;
+        const pre = /^(upper|lower)$/i.test(a) ? archLetter(a) : a + ' ';
+        const parts = letters.map(l => l + 's');
+        parts[0] = pre + parts[0];
+        return parts.length === 1 ? parts[0] : parts.length === 2 ? parts.join(' and ') : parts.slice(0, -1).join(', ') + ', and ' + parts[parts.length - 1];
+      });
+    }
     s = s.replace(/\b(upper|lower)\s+(?:seas|sees|cees|c's|cs)\b/gi, (m, a) => archLetter(a) + 'Cs')
       .replace(/\b(upper|lower)\s+(?:ease|ees|e's|es|eees)\b/gi, (m, a) => archLetter(a) + 'Es')
       .replace(/\b(upper|lower)\s+(?:dees|d's|ds)\b/gi, (m, a) => archLetter(a) + 'Ds');
@@ -315,6 +330,10 @@
 
   /* field-specific cleanup after normalizing, e.g. "skeletal class one" -> "I" */
   function postField(field, text) {
+    if (field && field.key === 'dentition') {
+      const m = text.match(/^(early mixed|late mixed|mixed|permanent|primary|adult)(?:\s+dentition)?\b[\s,:;-]*(.*)$/i);
+      if (m) text = m[1].charAt(0).toUpperCase() + m[1].slice(1).toLowerCase() + (m[2] ? (m[2].startsWith('(') ? ' ' + m[2] : ' (' + m[2].replace(/[,;.]\s*$/, '') + ')') : '');
+    }
     if (field && field.roman) text = text.replace(/^(?:Class\s+)?([123])\b/i, (m, n) => ['I', 'II', 'III'][n - 1]);
     if (field && field.roman) text = text.replace(/^Class\s+(I{1,3})\b/, '$1');
     if (field && field.key === 'div') text = text.replace(/^(normal|normo|average|WNL)\b/i, 'Normodivergent').replace(/^(hyper|high angle)\b/i, 'Hyperdivergent').replace(/^(hypo|low angle)\b/i, 'Hypodivergent');
@@ -630,6 +649,9 @@
       const f = fieldOf(key);
       text = cleanPiece(text);
       if (!f || !text) return;
+      if (key === 'dentition' && /^(?:early mixed|late mixed|mixed|permanent|primary|adult)$/i.test((st.values.dentition || '').trim())) {
+        text = st.values.dentition.trim() + ' ' + text; st.values.dentition = '';
+      }
       text = postField(f, text);
       let rest = '', restKey = null;
       if (f.roman && empty(key) && depth < 6) {
