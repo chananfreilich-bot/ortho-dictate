@@ -15,7 +15,7 @@
   /* aliases: spoken names that jump to this field, def: default text,   */
   /* optional: only printed when filled                                   */
   /* ------------------------------------------------------------------ */
-  const VERSION = '1.12';
+  const VERSION = '1.13';
   const ARCH_GUARD = true; // marks aliases that must not fire when followed by right/left/and
   const NV = { key: 'nv', label: 'Next Visit', short: 'NV', aliases: ['next visit', 'next appointment', { say: 'nv', mid: true }, { say: 'n v', mid: true }] };
   const NOTES = { key: 'notes', label: 'Notes', aliases: ['notes', 'note', 'comments', 'other'], optional: true };
@@ -246,6 +246,15 @@
     for (let i = 0; i < 3; i++) s = s.replace(new RegExp('\\b(\\ds)(,?\\s+(?:and|&)?\\s*)' + PLR + '\\b', 'gi'), (m, a, j, w) => a + j + PL[w.toLowerCase()] + 's');
     // primary-tooth letters as heard: "sea/see" = C, "ease" = E, "CNE" = C and E
     s = s.replace(/\bc\s*n\s*e\b/gi, 'C and E').replace(/\bc\s*&\s*e\b/gi, 'C and E');
+    // primary-tooth ranges: "Cs to Es" -> "C-Es" (with or without upper/lower)
+    {
+      const L1 = { c: 'C', d: 'D', b: 'B' }, L2 = { d: 'D', e: 'E', c: 'C' };
+      s = s.replace(/\b(?:(upper|lower)\s+)?(sees|seas|c's|cs|c|dees|d's|ds|bees|b's|bs)\s+(?:to|2|through|thru|-)\s*(dees|d's|ds|ease|e's|es|ees|e|sees|c's|cs)\b/gi, (m, a, x, y) => {
+        const fx = L1[x[0].toLowerCase()], fy = L2[y[0].toLowerCase() === 'e' || y.toLowerCase() === 'ease' ? 'e' : y[0].toLowerCase()];
+        if (!fx || !fy || fx === fy) return m;
+        return (a ? archLetter(a) : '') + fx + '-' + fy + 's';
+      });
+    }
     // primary teeth said as letters: "upper sees disease" / "upper C's D's and E's" -> "UCs, Ds, and Es"
     s = s.replace(/\b(upper|lower)\s+(?:seas|sees|cees|c's|cs)\s+(?:to|through|thru|-)\s*(?:ease|e's|es|ees)(?=\s|$|[,.])/gi, (m, a) => archLetter(a) + 'C-Es');
     {
@@ -540,6 +549,9 @@
     [/\bmatching\s+(?:midlines?|mid\s*lands?|midland)\b/gi, 'midlines are on'],
     [/\b(?:midlines?|mid\s*lands?)\s+(?:are\s+)?match(?:ing)?\b/gi, 'midlines are on'],
     [/\bautomotive\b/gi, 'curve of spee'],
+    [/\b(?:crossed|cross|crust)\s+(?:by|buy|bye|body|bodies|bites?|bike|bikes)\b|\bcross\s?body\b/gi, m => /(?:s|bodies|bikes)$/i.test(m) ? 'crossbites' : 'crossbite'],
+    [/\b(?:currency|curvy|curve\s+(?:see|c|speed|spy))\b(?=\s+(?:is|was|normal|flat|deep|mild|moderate|severe|increased|reverse|slight))/gi, 'curve of spee'],
+    [/\b(maxillary|mandibular|upper|lower)\s+crowd\b/gi, '$1 crowding'],
     // (value-before-name rules are added below: see SWAP_RULES)
     [/\b(?:or|oral|our)\s+hygienist\b/gi, 'oral hygiene is'],
     [/\b(oral hygiene(?:\s+is)?)\s+guide\b/gi, '$1 good'],
@@ -600,9 +612,9 @@
       } },
     { key: '@class', re: /\b(?:(?:end[- ]on|(?:1\/2|1\/4|3\/4|full)\s+cusp)\s+)?Class\s+I{1,3}\b(?:\s+div\s+[12])?(?!\s+elastics)/g },
     { key: '@midlines', re: /\b(?:(?:both|the|both the)\s+)?midlines\s+(?:are\s+)?(on|centered|coincident)\b/gi },
-    { key: 'max', re: /\b(?:(mild(?:ly)?|slight(?:ly)?|moderate(?:ly)?|severe(?:ly)?|minimal)\s+)?(?:maxillary|upper)\s+(spacing|crowding)\b/gi,
+    { key: 'max', re: /\b(?:(mild(?:ly)?|slight(?:ly)?|moderate(?:ly)?|severe(?:ly)?|minimal)\s+)?(?:maxillary|upper)\s+(spacing|crowding|crowded|spaced)\b/gi,
       val: (m, rest) => [m[1], m[2]].filter(Boolean).join(' ') + (rest ? ' ' + rest : '') },
-    { key: 'mand', re: /\b(?:(mild(?:ly)?|slight(?:ly)?|moderate(?:ly)?|severe(?:ly)?|minimal)\s+)?(?:mandibular|lower)\s+(spacing|crowding)\b/gi,
+    { key: 'mand', re: /\b(?:(mild(?:ly)?|slight(?:ly)?|moderate(?:ly)?|severe(?:ly)?|minimal)\s+)?(?:mandibular|lower)\s+(spacing|crowding|crowded|spaced)\b/gi,
       val: (m, rest) => [m[1], m[2]].filter(Boolean).join(' ') + (rest ? ' ' + rest : '') },
     { key: 'dentist', only: ['ldv', 'cc'], re: /\b(?:with|by|from|at)\s+(?=(?:Dr\.|a kuppah|kuppah|the kuppah|(?:his|her|their) (?:dentist|kuppah)))/gi,
       val: (m, rest) => (/^at/i.test(m[0]) ? 'at ' : '') + rest }
