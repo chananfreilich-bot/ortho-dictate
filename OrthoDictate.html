@@ -15,7 +15,7 @@
   /* aliases: spoken names that jump to this field, def: default text,   */
   /* optional: only printed when filled                                   */
   /* ------------------------------------------------------------------ */
-  const VERSION = '1.13';
+  const VERSION = '1.14';
   const ARCH_GUARD = true; // marks aliases that must not fire when followed by right/left/and
   const NV = { key: 'nv', label: 'Next Visit', short: 'NV', aliases: ['next visit', 'next appointment', { say: 'nv', mid: true }, { say: 'n v', mid: true }] };
   const NOTES = { key: 'notes', label: 'Notes', aliases: ['notes', 'note', 'comments', 'other'], optional: true };
@@ -50,9 +50,12 @@
         { key: 'impacted', label: 'Impacted Teeth', aliases: [{ say: 'possible impacted', put: 'Poss' }, { say: 'possibly impacted', put: 'Poss' }, { say: 'possible impaction of', put: 'Poss' }, { say: 'possible impaction', put: 'Poss' }, 'impacted teeth', 'impacted tooth', 'impactions', 'impaction', 'impacted',
           { say: 'no impacted teeth', put: 'None' }, { say: 'no impacted tooth', put: 'None' }, { say: 'no impactions', put: 'None' }, { say: 'none impacted', put: 'None' }, { say: 'nothing impacted', put: 'None' }] },
         { key: 'oh', label: 'Oral Hygiene', short: 'OH', aliases: ['oral hygiene', { say: 'oh', mid: true }, { say: 'o h', mid: true }, 'hygiene'] },
+        { key: 'habits', label: 'Habits', optional: true, aliases: ['habits', 'oral habits', 'habit', { say: 'no habits', put: 'None' }, { say: 'no oral habits', put: 'None' }] },
         { key: 'tx', label: 'Treatment', short: 'Tx', aliases: ['treatment', 'tx', 't x', 'treatment type'] },
         { key: 'txp', label: 'Treatment Plan', short: 'TxP', aliases: ['treatment plan', { say: 'txp', mid: true }, 't x p', 'tx plan', 'plan', 'treatment options', 'options'] },
         { key: 'time', label: 'Time', aliases: ['time', 'treatment time', 'estimated time', 'tx time'] },
+        { key: 'ext', label: 'Extractions', optional: true, aliases: ['extractions', 'extraction', 'extract', { say: 'no extractions', put: 'None' }, { say: 'non extraction', put: 'None' }, { say: 'non-extraction', put: 'None' }] },
+        { key: 'ref', label: 'Other Referrals', optional: true, aliases: ['other referrals', 'other referral', 'referrals', 'referral', 'refer to', 'refer for', 'referred to', 'referred for'] },
         NV, NOTES
       ]
     },
@@ -389,7 +392,7 @@
   }
 
   // too generic to trigger a field jump in the middle of a sentence
-  const MID_SKIP = ['c c', 't x', 'b b', 'see', 'plan', 'curve', 'angle', 'vertical', 'joints', 'other', 'note', 'notes', 'comments', 'broken', 'appliance',
+  const MID_SKIP = ['habit', 'habits', 'extract', 'extraction', 'extractions', 'referral', 'referrals', 'c c', 't x', 'b b', 'see', 'plan', 'curve', 'angle', 'vertical', 'joints', 'other', 'note', 'notes', 'comments', 'broken', 'appliance',
     'cement', 'remove', 'removal', 'delivery', 'deliver', 'reviewed', 'instructed', 'hygiene', 'material', 'retention', 'airway'];
   const MID_WINDOW = 6; // generic one-word names: mid-sentence, only jump forward up to this many fields
   // distinctive one-word names that may jump to their field from anywhere, in any order
@@ -433,8 +436,10 @@
       const n = e.alias.split(' ').length, len = e.alias.length;
       if ((n === 1 && len < 7) || (n > 1 && len < 8) || words.length < n) continue;
       if (!/^[a-z]/i.test(words[0]) || words[0][0].toLowerCase() !== e.alias[0]) continue;
+      if (words.slice(0, n).some(w => /\d/.test(w))) continue;
       const cand = words.slice(0, n).join(' ').toLowerCase().replace(/[^a-z' ]/g, '').trim();
-      const tol = n === 1 ? (len >= 10 ? 2 : 1) : Math.floor(len * 0.25);
+      const tol = n === 1 ? (len >= 10 ? 2 : 1) : Math.floor(len * 0.2);
+      if (n > 1 && words[0].toLowerCase() !== e.alias.split(' ')[0]) continue;
       const d = lev(cand, e.alias);
       if (d <= tol && (!best || d < best.d || (d === best.d && n > best.n))) best = { e, d, n };
     }
@@ -599,9 +604,10 @@
   const ANCHORS = [
     { key: 'skel', re: /(?:\b(?:I\s+)?(?:did not|didn't|do not|don't|have not|haven't|did n't)\s+(?:take|took|have|get)\s+(?:a\s+)?ceph\b|\bno ceph\b)(?:\s+(?:was\s+)?(?:taken|done|yet))?(?:\s*,?\s*so\s+(?:I\s+)?(?:no|couldn't check|could not check|can't (?:tell|check)|couldn't tell))?/gi,
       val: (m, rest) => ({ text: 'No ceph', rest }) },
-    { key: 'sleep', re: /\b(?:(?:a\s+)?history of\s+)?(?:sleep apnea|snoring|snores|mouth breathing|adenoids?|tonsils?|OSA)\b|\bhistory of sleep\b/gi },
-    { key: '@arch2', late: true, re: /\b(?:(mild(?:ly)?|slight(?:ly)?|moderate(?:ly)?|severe(?:ly)?|minimal)\s+)?(spacing|crowding)\b/gi },
-    { key: 'trans', re: /\b(?:narrow|constricted|wide|broad)\s+(?:maxilla|upper arch|palate)\b|\bmaxillary constriction\b|\btransverse deficiency\b/gi },
+    { key: 'sleep', re: /\b(?:(?:a\s+)?history of\s+)?(?:sleep apnea|snoring|snores|mouth breathing|adenoids?|tonsils?|OSA|difficulty sleeping|trouble sleeping|constant(?:ly)? tired(?:ness)?|always tired)\b|\bhistory of sleep\b/gi },
+    { key: '@arch2', late: true, re: /\b(?:(mild(?:ly)?|slight(?:ly)?|moderate(?:ly)?|severe(?:ly)?|minimal|minor|significant|extreme|a lot of|lots of|a little|very)\s+)?(spacing|crowding|crowded|spaced)\b/gi },
+    { key: 'habits', re: /\b(?:thumb[- ]?suck(?:ing|er)?|finger[- ]?sucking|digit\s+sucking|tongue[- ]?thrust(?:ing)?|lip\s+(?:chewing|biting|sucking)|bruxism|bruxing)\b/gi },
+    { key: 'trans', re: /\b(?:narrow|constricted)\s+(?:lower\s+(?:arch|jaw)|mandibular\s+arch|mandible)\b|\b(?:narrow|constricted|wide|broad)\s+(?:maxilla|upper arch|palate)\b|\bmaxillary constriction\b|\btransverse deficiency\b/gi },
     { key: 'div', re: /\b(?:normo|hyper|hypo)divergent\b/gi },
     { key: 'dentition', re: /\b(early mixed|late mixed|permanent|mixed|primary|adult)\s+dentition\b/gi,
       val: (m, rest) => {
@@ -610,7 +616,7 @@
         if (!r.replace(/\b(?:[UL][RL]?[A-E1-8](?:\/[A-E])?s?|[UL]?C-Es|and)\b|[,\s]/g, '')) r = r.replace(/,?\s+(?:and\s+)?(?=(?:[UL][RL][A-E1-8]|[UL][A-E]s|[UL]C-Es)\b)/g, ', ');
         return cap(m[1].toLowerCase()) + (r ? ' (' + r + ')' : '');
       } },
-    { key: '@class', re: /\b(?:(?:end[- ]on|(?:1\/2|1\/4|3\/4|full)\s+cusp)\s+)?Class\s+I{1,3}\b(?:\s+div\s+[12])?(?!\s+elastics)/g },
+    { key: '@class', re: /\b(?:(?:end[- ]on|(?:1\/2|1\/4|3\/4|full)\s+cusp|(?:full|half)\s+(?:a\s+)?step)\s+)?Class\s+I{1,3}\b(?:\s+div\s+[12])?(?!\s+elastics)/g },
     { key: '@midlines', re: /\b(?:(?:both|the|both the)\s+)?midlines\s+(?:are\s+)?(on|centered|coincident)\b/gi },
     { key: 'max', re: /\b(?:(mild(?:ly)?|slight(?:ly)?|moderate(?:ly)?|severe(?:ly)?|minimal)\s+)?(?:maxillary|upper)\s+(spacing|crowding|crowded|spaced)\b/gi,
       val: (m, rest) => [m[1], m[2]].filter(Boolean).join(' ') + (rest ? ' ' + rest : '') },
@@ -621,8 +627,8 @@
   ];
 
   // values that end a short field; anything after them goes to the next field
-  const CLASS_GRAMMAR = /^((?:(?:(?:1\/2|1\/4|3\/4|full)\s+cusp|end[- ]on)\s+)?(?:Class\s+)?(?:I{1,3}|end[- ]on)(?:\s+div\s+[12])?(?:\s*,?\s*(?:and\s+)?(?:bilaterally|bilateral|on\s+(?:the\s+)?(?:right|left|R|L)(?:\s+side)?|(?:on\s+)?both\s+sides|(?:on\s+the\s+)?(?:right|left)\s+side|(?:1\/2|1\/4|3\/4|full)\s+cusp(?:\s+Class\s+I{1,3})?|Class\s+I{1,3}(?:\s+div\s+[12])?\s+on\s+the\s+(?:right|left)))*)(?=\s|$|[,.;])[\s,.;]*(.*)$/i;
-  const TX_GRAMMAR = /^((?:(?:extended|limited|comprehensive|full|interceptive|early)\s+)?(?:Ph\s+II?(?:\s+(?:and|&|\+)\s+Ph\s+II)?|comprehensive tx|limited tx|comprehensive|limited|recall|observation|observe|space maintenance|retreat(?:ment)?(?:\s+or\s+retention)?|retention|retainers only|no tx|none|monitor)(?:\s+tx)?)\b[\s,.;]*(.*)$/i;
+  const CLASS_GRAMMAR = /^((?:(?:(?:1\/2|1\/4|3\/4|full)\s+cusp|end[- ]on|(?:full|half)\s+(?:a\s+)?step)\s+)?(?:Class\s+)?(?:I{1,3}|end[- ]on)(?:\s+div\s+[12])?(?:\s*,?\s*(?:and\s+)?(?:bilaterally|bilateral|on\s+(?:the\s+)?(?:right|left|R|L)(?:\s+side)?|(?:on\s+)?both\s+sides|(?:on\s+the\s+)?(?:right|left)\s+side|(?:1\/2|1\/4|3\/4|full)\s+cusp(?:\s+Class\s+I{1,3})?|Class\s+I{1,3}(?:\s+div\s+[12])?\s+on\s+the\s+(?:right|left)))*)(?=\s|$|[,.;])[\s,.;]*(.*)$/i;
+  const TX_GRAMMAR = /^((?:(?:extended|limited|comprehensive|full|interceptive|early)\s+)?(?:Ph\s+II?(?:\s+(?:and|&|\+)\s+Ph\s+II)?|comprehensive tx|limited tx|comprehensive|limited|recall|observation|observe|space maintenance|space maintainer|Phase I treatment|Comprehensive treatment|Spark(?:\s+aligners)?|habit appliance|retreat(?:ment)?(?:\s+or\s+retention)?|retention|retainers only|no tx|none|monitor)(?:\s+tx)?)\b[\s,.;]*(.*)$/i;
   const DURATION = /[,;]?\s*(?:(?:and\s+)?(?:all\s+)?(?:the\s+)?(?:whole\s+|entire\s+|total\s+|overall\s+)?(?:tx|txs|treatments?|it|this)\s+(?:will\s+|should\s+|would\s+)?(?:probably\s+)?(?:take|takes|last|lasts)\s+(?:about\s+|approximately\s+|around\s+|roughly\s+)?|(?:for\s+)?(?:about|approximately|approx\.?|around|roughly)\s+)(\d+(?:-\d+)?\s*(?:mo|yrs?))\b/gi;
 
   function cleanPiece(t) {
@@ -641,7 +647,7 @@
     if (!prev || /\n$/.test(prev) || (newPhrase && PROSE.includes(key) && /[.!?]$/.test(prev.trim()))) t = cap(t);
     if (!prev) st.values[key] = t;
     else if (/\n$/.test(prev) || /^[.,;:)]/.test(t)) st.values[key] = prev + t;
-    else st.values[key] = prev + ((cfg && cfg.commaJoin) && !/[.,;:]$/.test(prev) ? ', ' : ' ') + t;
+    else st.values[key] = prev + (((cfg && cfg.commaJoin) || (FIELD_OPTIONS[key] && FIELD_OPTIONS[key].multi)) && !/[.,;:]$/.test(prev) ? ', ' : ' ') + t;
   }
 
   /* Pure: apply one recognised phrase to the note state {values, active, history, justLabeled} */
@@ -682,7 +688,15 @@
         if (g) { text = g[1]; if (g[2]) { rest = g[2]; restKey = 'txp'; } }
         else if (empty('tx') && text.split(/\s+/).length > 5) { restKey = 'txp'; rest = text; text = ''; }
       }
-      if (text) { appendValue(st, key, text, cfg, !touched.has(key)); touched.add(key); st.active = key; }
+      if (text) {
+        const fo = FIELD_OPTIONS[key];
+        const prev = (st.values[key] || '').trim();
+        text = snapToOptions(key, text);
+        // a single-choice field: a new choice replaces the old one
+        if (fo && !fo.multi && prev && fo.chips && fo.chips.map(c => c.replace(/\s*\{\}.*$/, '').toLowerCase()).includes(text.toLowerCase())) st.values[key] = '';
+        appendValue(st, key, text, cfg, !touched.has(key)); touched.add(key); st.active = key;
+        if (fo && fo.snap) st.values[key] = snapToOptions(key, st.values[key]);
+      }
       if (rest) {
         if (restKey && has(restKey) && (empty(restKey) || restKey === 'txp')) place(restKey, rest, depth + 1);
         else if (text) appendValue(st, key, cleanPiece(rest), cfg);
@@ -707,6 +721,11 @@
       hits.sort((x, y) => x.idx - y.idx);
       const kept = [];
       for (const h of hits) if (!kept.length || h.idx >= kept[kept.length - 1].end) kept.push(h);
+      // several findings for the same field in a row stay one piece ("history of snoring ... adenoids out")
+      for (let i = kept.length - 1; i >= 0; i--) {
+        const prevKey = i > 0 ? kept[i - 1].a.key : st.active;
+        if (kept[i].a.key[0] !== '@' && kept[i].a.key === prevKey) kept.splice(i, 1);
+      }
       if (!kept.length) return place(st.active, text);
       if (kept[0].idx > 0) place(st.active, text.slice(0, kept[0].idx));
       kept.forEach((h, i) => {
@@ -720,7 +739,7 @@
           return place(target || st.active, whole);
         }
         if (h.a.key === '@arch2') {
-          const v = [h.m[1] && h.m[1].replace(/ly$/i, ''), h.m[2]].filter(Boolean).join(' ') + (restTxt ? ' ' + restTxt : '');
+          const v = whole;
           const target = ['max', 'mand'].find(k => has(k) && empty(k));
           return place(target || st.active, target ? v : whole);
         }
@@ -811,6 +830,118 @@
     return { values: out, found };
   }
 
+  /* ------------------------------------------------------------------ */
+  /* PRE-SET CHOICES per field: chips to click + "snap" what was heard    */
+  /* onto the standard wording. {} in a chip = where the cursor goes.     */
+  /* A chip starting with + is added to what's there instead of replacing */
+  /* ------------------------------------------------------------------ */
+  const SIDE_FIX = [
+    [/\s*,?\s*\b(?:on\s+)?both\s+sides\b|\s*,?\s*\bbilateral(?:ly)?\b|\s*,?\s*\bbilat\b/gi, ', both sides'],
+    [/\s*,?\s*\b(?:on\s+)?the\s+right(?:\s+side)?\b|\s*,?\s*\bright\s+side\b/gi, ', right side'],
+    [/\s*,?\s*\b(?:on\s+)?the\s+left(?:\s+side)?\b|\s*,?\s*\bleft\s+side\b/gi, ', left side']
+  ];
+  const CLASS_OPT = {
+    chips: ['Class I', 'End-on Class II', 'Full step Class II', 'End-on Class III', 'Full step Class III', '+right side', '+left side', '+both sides'],
+    chipVal: { 'Class I': 'I' },
+    snap: [[/\b(?:half|1\/2)\s+(?:a\s+)?(?:step|cusp)\b|\bend[- ]on\b/gi, 'End-on'], [/\bfull\s+(?:step|cusp|class)\b/gi, 'Full step']].concat(SIDE_FIX)
+      .concat([[/^,\s*/, ''], [/\b(End-on|Full step)\s+(I{1,3})\b/g, '$1 Class $2'], [/^(?:Class\s+)?(I{1,3})\s*,\s*(right|left|both)/, '$1, $2']])
+  };
+  const ARCH_OPT = {
+    chips: ['Adequate', 'Mild crowding', 'Moderate crowding', 'Severe crowding', 'Mild spacing', 'Moderate spacing', 'Severe spacing'],
+    snap: [
+      [/^(?:normal|adequate|wnl|well aligned|aligned|good|fine|no crowding|no spacing|no crowding or spacing)\b\.?$/i, 'Adequate'],
+      [/\b(?:slight(?:ly)?|minimal|minor|mild(?:ly)?|a little)\s+(?:bit\s+of\s+)?(crowd\w*|spac\w*)/gi, (m, w) => 'mild ' + (/^crowd/i.test(w) ? 'crowding' : 'spacing')],
+      [/\bmoderate(?:ly)?\s+(crowd\w*|spac\w*)/gi, (m, w) => 'moderate ' + (/^crowd/i.test(w) ? 'crowding' : 'spacing')],
+      [/\b(?:severe(?:ly)?|significant(?:ly)?|extreme(?:ly)?|lots of|a lot of|very)\s+(crowd\w*|spac\w*)/gi, (m, w) => 'severe ' + (/^crowd/i.test(w) ? 'crowding' : 'spacing')],
+      [/^(?:crowded)$/i, 'crowding'], [/^(?:spaced)$/i, 'spacing']
+    ]
+  };
+  const MID_OPT = {
+    chips: ['On', 'Off to right {}mm', 'Off to left {}mm'],
+    snap: [
+      [/^(?:on|centered|centred|coincident|coincides|on target|ok|okay|good|fine|straight)\b\.?$/i, 'On'],
+      [/\b(?:is\s+)?(?:off\s+)?(?:to\s+)?(?:the\s+)?(right|left)\s+(?:by\s+)?(\d+(?:\.\d+)?)\s*mm\b/i, (m, sd, n) => 'Off to ' + sd.toLowerCase() + ' ' + n + 'mm'],
+      [/\b(?:off\s+)?(?:by\s+)?(\d+(?:\.\d+)?)\s*mm\s+(?:off\s+)?(?:to\s+)?(?:the\s+)?(right|left)\b/i, (m, n, sd) => 'Off to ' + sd.toLowerCase() + ' ' + n + 'mm'],
+      [/^(?:is\s+)?off\s+(?:to\s+)?(?:the\s+)?(right|left)\b/i, (m, sd) => 'Off to ' + sd.toLowerCase()],
+      [/^(?:shifted|deviated)\s+(?:to\s+)?(?:the\s+)?(right|left)\b/i, (m, sd) => 'Off to ' + sd.toLowerCase()]
+    ]
+  };
+  const SYMPTOM_SIDE = (word, canon) => [new RegExp('\\b(?:(right|left)(?:[- ]sided?)?\\s+)?' + word + '\\b(?:\\s+(?:on\\s+)?(?:the\\s+)?(right|left|both sides|bilateral(?:ly)?)(?:\\s+side)?)?', 'gi'),
+    (m, a, b) => { let sd = (a || b || '').toLowerCase(); if (/^bilat/.test(sd)) sd = 'both sides'; return canon + (sd ? ' (' + sd + ')' : ''); }];
+  const FIELD_OPTIONS = {
+    cc: { multi: true, chips: ['Crowding', 'Spacing', 'Deep bite', 'Open bite', 'Overjet', 'Crossbite', 'Aesthetic concerns', 'Gummy smile', 'Missing tooth', 'Impacted tooth'],
+      snap: [[/\bdeep\s?bite\b/gi, 'deep bite'], [/\bopen\s?bite\b/gi, 'open bite'], [/\bgum(?:my)?\s+smiles?\b/gi, 'gummy smile'],
+        [/\b(?:a?esthetic\s+concerns?|a?esthetics|cosmetic(?:\s+concerns?)?|cosmetics|appearance)\b/gi, 'aesthetic concerns']] },
+    skel: { chips: ['Class I', 'Class II', 'Class III', 'No ceph'], chipVal: { 'Class I': 'I', 'Class II': 'II', 'Class III': 'III' } },
+    trans: { chips: ['Normal', 'Narrow maxilla', 'Narrow mandible'],
+      snap: [[/^(?:normal|wnl|within normal limits|adequate|fine|good|ok)\b\.?$/i, 'Normal'],
+        [/\b(?:narrow|constricted)\s+(?:upper\s+(?:arch|jaw)|maxillary\s+arch|maxilla|palate)\b|\bmaxillary\s+constriction\b/gi, 'narrow maxilla'],
+        [/\b(?:narrow|constricted)\s+(?:lower\s+(?:arch|jaw)|mandibular\s+arch|mandible)\b/gi, 'narrow mandible']] },
+    div: { chips: ['Normodivergent', 'Hypodivergent', 'Hyperdivergent'] },
+    dentition: { chips: ['Permanent', 'Primary', 'Mixed ({})'] },
+    angle: CLASS_OPT, canine: CLASS_OPT,
+    xb: { multi: true, chips: ['None', 'Anterior crossbite ({})', 'Bilateral posterior crossbite', 'Right posterior crossbite', 'Left posterior crossbite', '+with functional shift', '+no functional shift'],
+      snap: [
+        [/^(?:none|no|no crossbites?|negative)\b\.?$/i, 'None'],
+        [/\b(?:bilateral\s+posterior(?:\s+crossbites?)?|posterior\s+crossbites?\s+(?:on\s+)?(?:both\s+sides|bilateral(?:ly)?)|bilateral\s+crossbites?)\b/gi, 'bilateral posterior crossbite'],
+        [/\b(?:right(?:[- ]sided?)?\s+posterior(?:\s+crossbites?)?|posterior\s+crossbites?\s+(?:on\s+)?(?:the\s+)?right(?:\s+side)?)\b/gi, 'right posterior crossbite'],
+        [/\b(?:left(?:[- ]sided?)?\s+posterior(?:\s+crossbites?)?|posterior\s+crossbites?\s+(?:on\s+)?(?:the\s+)?left(?:\s+side)?)\b/gi, 'left posterior crossbite'],
+        [/\b(?:with|has|and)\s+(?:a\s+)?(?:(right|left)\s+)?functional\s+shift(?:\s+to\s+the\s+(right|left))?/gi, (m, a, b) => 'with functional shift' + ((a || b) ? ' (to the ' + (a || b).toLowerCase() + ')' : '')],
+        [/\b(?:no|without\s+(?:a\s+)?|not\s+a)\s*functional\s+shift\b/gi, 'no functional shift'],
+        [/\s*,?\s+(with|no)\s+functional\s+shift/gi, ', $1 functional shift'],
+        [/\banterior(?:\s+crossbites?)?\s+(?:of|on|at)?\s*([UL][RL][1-8A-E](?:\s*(?:,|and|&)\s*[UL][RL][1-8A-E])*)/g, (m, t) => 'anterior crossbite (' + t.trim().replace(/\s*(?:,|and|&)\s*/g, ', ').replace(/,\s*$/, '') + ')']
+      ] },
+    ob: { chips: ['Normal', 'Mild', 'Moderate', 'Severe', 'Insufficient', 'Open bite'],
+      snap: [[/^open(?:\s?bite)?\b/i, 'Open bite'], [/^(?:minimal|shallow|reduced|decreased)\b/i, 'Insufficient']] },
+    oj: { chips: ['Normal', 'Mild', 'Moderate', 'Severe', 'Insufficient', 'Negative'],
+      snap: [[/^(?:reverse|underjet|negative|anterior crossbite)\b/i, 'Negative'], [/^(?:minimal|reduced|decreased)\b/i, 'Insufficient']] },
+    max: ARCH_OPT, mand: ARCH_OPT,
+    umid: MID_OPT, lmid: MID_OPT,
+    cos: { chips: ['Normal', 'Deep', 'Reverse'], snap: [[/^(?:flat|wnl)\b/i, 'Normal'], [/^reversed?\b/i, 'Reverse']] },
+    missing: { chips: ['None'] }, impacted: { chips: ['None', 'Poss {}'] },
+    oh: { chips: ['Good', 'Excellent', 'Fair', 'Poor'],
+      snap: [[/^(?:great|very good|perfect)\b/i, 'Excellent'], [/^(?:okay|ok|decent|adequate)\b/i, 'Good'], [/^(?:so[- ]so|average|mediocre)\b/i, 'Fair'], [/^(?:bad|needs improvement|not good)\b/i, 'Poor']] },
+    habits: { multi: true, chips: ['None', 'Finger sucking ({})', 'Tongue thrust', 'Lip chewing', 'Grinding'],
+      snap: [[/\bthumb[- ]?suck(?:ing|er)?\b|\bsucks\s+(?:his|her|their)\s+thumb\b/gi, 'finger sucking (thumb)'], [/\b(?:finger|digit)[- ]?(?:sucking|habit)\b/gi, 'finger sucking'],
+        [/\btongue[- ]?thrust(?:ing|er)?\b/gi, 'tongue thrust'], [/\blip\s+(?:chewing|biting|sucking)\b/gi, 'lip chewing'],
+        [/\b(?:bruxism|bruxing|clenching|grinding(?:\s+(?:his|her|their)\s+teeth)?)\b/gi, 'grinding'], [/^(?:none|no habits?|no)\b\.?$/i, 'None']] },
+    tmj: { multi: true, chips: ['None', 'Clicking ({})', 'Popping ({})', 'Pain ({})'],
+      snap: [[/^(?:none|no|normal|wnl|negative|no issues|no problems|no symptoms)\b\.?$/i, 'None'],
+        SYMPTOM_SIDE('click(?:ing|s)?', 'clicking'), SYMPTOM_SIDE('pop(?:ping|s)?', 'popping'), SYMPTOM_SIDE('pain(?:ful)?', 'pain')] },
+    sleep: { multi: true, chips: ['Normal', 'Snoring', 'Difficulty sleeping', 'Constant tiredness', 'Previous tx for sleep apnea ({})'],
+      snap: [[/^(?:normal|fine|good|no issues|none|no problems)\b\.?$/i, 'Normal'], [/\bsnores\b/gi, 'snoring'],
+        [/\b(?:trouble|difficulty|hard time|problems?)\s+(?:sleeping|falling asleep|with sleep|staying asleep)\b|\binsomnia\b/gi, 'difficulty sleeping'],
+        [/\b(?:always|constantly|very|often)\s+tired\b|\btired all the time\b|\bconstant(?:ly)?\s+tired(?:ness)?\b|\bfatigue\b/gi, 'constant tiredness']] },
+    tx: { chips: ['Comprehensive treatment', 'Phase I treatment', 'Spark', 'Habit appliance', 'Space maintenance'],
+      snap: [[/^comprehensive(?:\s+(?:tx|treatment))?\b/i, 'Comprehensive treatment'], [/^(?:Ph\s+I|phase\s+(?:1|one|I))(?:\s+(?:tx|treatment))?(?!I)\b/i, 'Phase I treatment'],
+        [/^spark(?:\s+aligners)?\b/i, 'Spark'], [/^habit\s+appliance\b/i, 'Habit appliance'], [/^space\s+(?:maintenance|maintainer)\b/i, 'Space maintenance']] },
+    txp: { multi: true, chips: ['Braces', 'Spark', 'RPE', 'LLHA', 'MARA', 'Bite plate', 'Class II elastics', 'Class III elastics', 'CS Spring', 'Nance', 'Thumb crib', 'Bluegrass', 'E-arch', 'Occlusal guard', 'Bonded retainer ({})'],
+      snap: [[/\bm\.?\s?a\.?\s?r\.?\s?a\b\.?|\bmar\s+a\b|\bmara\b/gi, 'MARA'], [/\bbite\s?plate\b/gi, 'bite plate'], [/\b(?:c\.?\s?s\.?|sea\s+s|see\s+s|cs)\s+spring\b/gi, 'CS Spring'],
+        [/\bblue\s?grass\b/gi, 'Bluegrass'], [/\b(?:e|ee|easy|eat|the)[\s-]arch\b/gi, 'E-arch'], [/\b(?:occlusal|occlusive|night|nite)\s?(?:guard|splint|god)\b/gi, 'occlusal guard'],
+        [/\b(?:bonded|fixed|permanent)\s+retainer(s?)\b/gi, 'bonded retainer$1']] },
+    time: { chips: ['3-6 months', '6-12 months', '9-12 months', '12-18 months', '24 months', '24-30 months', '36 months'],
+      snap: [[/\b(\d+)\s*(?:-|to|through)\s*(\d+)\s*(?:mo|months?)\b/gi, '$1-$2 months'], [/\b(\d+)\s*(?:mo|months?)\b/gi, '$1 months'],
+        [/\b(?:a|1|one)\s+(?:yr|year)\s+and\s+(?:a\s+)?half\b|\b1\.5\s*yrs?\b/gi, '18 months'], [/\b(?:a|1|one)\s+(?:yr|year)\b/gi, '12 months'],
+        [/\b2\s*yrs?\b|\btwo\s+years\b/gi, '24 months'], [/\b3\s*yrs?\b|\bthree\s+years\b/gi, '36 months']] },
+    ext: { multi: true, chips: ['Upper 4s', 'Lower 4s', 'Upper 5s', 'Lower 5s', 'Primary teeth ({})', 'Other ({})'],
+      snap: [[/\b(?:all\s+)?(?:4|four)\s+(?:4s|first\s+premolars|premolars|bicuspids)\b/gi, 'upper 4s, lower 4s'],
+        [/\b(?:upper|U)\s*(?:and|&)\s*(?:lower|L)\s*([45])s\b/gi, 'upper $1s, lower $1s'],
+        [/\b(?:upper|U)\s*([45])s\b/gi, 'Upper $1s'], [/\b(?:lower|L)\s*([45])s\b/gi, 'Lower $1s'], [/\b(?:primary|baby)\s+teeth\b/gi, 'primary teeth'],
+        [/^(?:none|no extractions?)\b\.?$/i, 'None']] },
+    ref: { multi: true, chips: ['Exposure ({})', 'Jaw surgery ({})', 'Speech therapy', 'Restorative ({})'],
+      snap: [[/\b(?:surgical\s+)?(?:exposure|expose|exposing)\b/gi, 'exposure'], [/\b(?:jaw|orthognathic)\s+surgery\b|\borthognathic\b/gi, 'jaw surgery'],
+        [/\bspeech\s+(?:therapy|therapist|pathologist|pathology)\b/gi, 'speech therapy'], [/\b(?:restorative|restorations?|fillings?|cavities|caries)\b/gi, 'restorative'],
+        [/^(?:for|to)\s+/i, ''], [/\b(exposure|restorative)\s+(?:of|on|for)?\s*(?:the\s+)?([UL][RL][1-8A-E](?:\s*(?:,|and|&)\s*[UL][RL][1-8A-E])*)/gi, (m, w, t) => w + ' (' + t.trim().replace(/\s*(?:,|and|&)\s*/g, ', ').replace(/,\s*$/, '') + ')'],
+        [/\)\s*(?:and\s+)?(?=[a-z])/gi, '), ']] }
+  };
+  function snapToOptions(key, text) {
+    const o = FIELD_OPTIONS[key];
+    if (!o || !o.snap || !text) return text;
+    for (const [re, rep] of o.snap) { re.lastIndex = 0; text = text.replace(re, rep); }
+    text = text.replace(/\s{2,}/g, ' ').replace(/\s+,/g, ',').replace(/,\s*,/g, ',').trim();
+    return text.charAt(0).toUpperCase() + text.slice(1);
+  }
+
   /* Build the final note text */
   function buildNote(tpl, values, includeEmpty, shortLabels) {
     const lines = [];
@@ -859,6 +990,11 @@
   .f.on{background:#e8f5f7;border-color:#7fc0cd}
   .f label{flex:none;width:104px;padding-top:6px;font-weight:600;color:#0f5c6e;cursor:pointer;font-size:12px}
   .f label small{display:block;font-weight:400;color:#8a9aa3;font-size:10px}
+  .fv{flex:1;min-width:0;display:flex;flex-direction:column;gap:4px}
+  .chips{display:none;flex-wrap:wrap;gap:4px}
+  .f.on .chips{display:flex}
+  .chip{border:1px solid #9cc9d3;background:#f2fafc;color:#0f5c6e;border-radius:999px;padding:2px 8px;font-size:11px;cursor:pointer}
+  .chip:hover{background:#dff1f5}
   .f textarea{flex:1;resize:none;border:1px solid #d4e0e6;border-radius:6px;padding:5px 7px;font-size:13px;min-height:28px;line-height:1.35;color:#1d2a33;background:#fff}
   .f textarea:focus{outline:2px solid #7fc0cd;border-color:#7fc0cd}
   .out{border-top:1px solid #e3ebef;padding:8px 10px;background:#f5f9fb}
@@ -966,8 +1102,9 @@
     function renderFields() {
       bodyEl.innerHTML = state.tpl.fields.map(f => `
         <div class="f ${state.active === f.key ? 'on' : ''}" data-key="${f.key}">
-          <label data-key="${f.key}">${f.label || 'Text'}<small>say “${(f.aliases || [])[0] || ''}”</small></label>
-          <textarea data-key="${f.key}" rows="1"></textarea>
+          <label data-key="${f.key}">${f.label || 'Text'}<small>say “${(f.aliases || []).find(x => typeof x === 'string') || ''}”</small></label>
+          <div class="fv"><textarea data-key="${f.key}" rows="1"></textarea>
+          ${FIELD_OPTIONS[f.key] && FIELD_OPTIONS[f.key].chips ? '<div class="chips">' + FIELD_OPTIONS[f.key].chips.map(c => '<button class="chip" data-chip="' + c.replace(/"/g, '&quot;') + '" data-ck="' + f.key + '">' + c.replace(/^\+/, '+ ').replace('{}', '…') + '</button>').join('') + '</div>' : ''}</div>
         </div>`).join('');
       bodyEl.querySelectorAll('textarea').forEach(ta => { ta.value = state.values[ta.dataset.key] || ''; autosize(ta); });
     }
@@ -985,6 +1122,25 @@
     }
     function renderNote() { noteEl.textContent = buildNote(state.tpl, state.values, settings.includeEmpty, settings.shortLabels); }
     function noteText() { return buildNote(state.tpl, state.values, settings.includeEmpty, settings.shortLabels); }
+
+    function applyChip(key, chip) {
+      const fo = FIELD_OPTIONS[key] || {};
+      const add = chip.startsWith('+');
+      let v = chip.replace(/^\+/, '');
+      v = (fo.chipVal && fo.chipVal[v]) || v;
+      const prev = (state.values[key] || '').trim();
+      state.history.push({ values: Object.assign({}, state.values), active: state.active });
+      let next;
+      if ((add || fo.multi) && prev && !/^none$/i.test(prev) && /^[A-Z][a-z]/.test(v)) v = v.charAt(0).toLowerCase() + v.slice(1);
+      if (add) next = prev ? prev.replace(/[,.;]\s*$/, '') + ', ' + v : v;
+      else if (fo.multi && prev && !/^none$/i.test(prev) && !/^none$/i.test(v)) next = prev.replace(/[,.;]\s*$/, '') + ', ' + v;
+      else next = v;
+      const cur = next.indexOf('{}');
+      state.values[key] = next.replace('{}', '');
+      state.active = key; refreshAll();
+      const ta = bodyEl.querySelector('textarea[data-key="' + key + '"]');
+      if (ta) { ta.focus(); const pos = cur >= 0 ? cur : ta.value.length; ta.setSelectionRange(pos, pos); }
+    }
 
     function refreshAll() {
       bodyEl.querySelectorAll('textarea[data-key]').forEach(ta => { ta.value = state.values[ta.dataset.key] || ''; autosize(ta); });
@@ -1176,6 +1332,8 @@
 
     /* ---- events ---- */
     root.addEventListener('click', e => {
+      const chip = e.target.closest('[data-chip]');
+      if (chip) { applyChip(chip.dataset.ck, chip.dataset.chip); return; }
       const el = e.target.closest('[data-act],[data-tpl],label[data-key]');
       if (!el) return;
       if (el.dataset.tpl) {
@@ -1226,7 +1384,7 @@
     return { root, toggleMic, getNote: noteText, selectTemplate };
   }
 
-  global.OrthoDictate = { mount, normalize, postField, applySegment, preFix, parseNote, AI_PROMPT, routeSegment, compileTemplate, buildNote, DEFAULT_TEMPLATES, parseCustom };
+  global.OrthoDictate = { FIELD_OPTIONS, snapToOptions, mount, normalize, postField, applySegment, preFix, parseNote, AI_PROMPT, routeSegment, compileTemplate, buildNote, DEFAULT_TEMPLATES, parseCustom };
 })(typeof window !== 'undefined' ? window : globalThis);
 
 OrthoDictate.mount(document.getElementById('app'), { mode: 'standalone' });

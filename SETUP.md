@@ -36,6 +36,11 @@ Open `OrthoDictate.html` in Chrome or Edge. Dictate, then click **Copy note** an
 3. On another computer: sign in to Chrome with the same account. Tampermonkey installs itself, and Ortho Dictate follows within a few minutes. Turn on **Allow User Scripts** once on that computer (step 3 above).
 Your ⚙ settings and custom words stay on the computer where you set them. Send any words you add to Claude so they can be built into the script.
 
+## Pre-set choices (consult)
+- Click a field and its standard choices appear as buttons under it (e.g. Angle Class: Class I, End-on Class II, Full step Class II… + right side / left side / both sides). Buttons with … put the cursor where you add the detail (teeth, mm, side).
+- When dictating, what you say is matched to those choices: "half step Class 2 on the right" → End-on Class II, right side; "off to the right 2 mm" → Off to right 2mm; "a lot of crowding" → Severe crowding; "great" (oral hygiene) → Excellent; "thumb sucking" → Finger sucking (thumb).
+- Habits, Extractions and Other Referrals only appear in the note when you say something for them.
+
 ## Headings
 - Notes use full-word headings (Chief Complaint, Overbite, Upper Midline, Oral Hygiene, Treatment Plan, Next Visit…). To switch back to the short ones (CC, OB, U Midline, OH, TxP, NV, E, U, L), use ⚙.
 - You can say either form: "overbite" or "OB", "overjet" or "OJ", "crossbite" or "CXB/XB", "upper midline" or "U ML", "lower midline" or "L ML", "curve of spee" or "COS", "oral hygiene" or "OH", "chief complaint" or "CC", "last dental visit" or "LDV", "treatment plan" or "TxP", "next visit" or "NV".
