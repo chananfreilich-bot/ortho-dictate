@@ -57,3 +57,10 @@ There are no tests in the repo, so use this to check normalizer and router chang
 - The userscript runs on SmileCloud pages with `@grant none`, and the standalone file must work when opened from disk. Make no network calls, except Chrome's built-in on-device AI for "Tidy up".
 - Only settings are persisted (`localStorage` key `orthoDictate.settings`). Draft notes, which contain patient information, are never stored.
 - Users add custom word fixes in ⚙ settings and send them to be built into the script. Built-in fixes go in the MISHEARD PHRASES or NORMALIZER sections.
+
+## Background & decisions
+- "Ortho Dictate": voice dictation for orthodontic clinical notes, used with Boya mini wireless mics.
+- Two versions: a Tampermonkey userscript that adds a panel inside SmileCloud Israel (freilich.smilecloud.app) and inserts the note into the chart, and a standalone OrthoDictate.html for the "Doctor" desktop program and its online version "Dr. Say".
+- This repo is PUBLIC: never commit patient info or colleagues' names. Tampermonkey auto-updates from the raw GitHub URL of the .user.js, so bump `@version` with every change. The HTML page is served via GitHub Pages.
+- Templates: Consult, Recall, Adjustment, Bonding, Repositioning, Appliance Delivery, Appliance Removal, Debond. Field order follows his exam sequence (Crossbite before Overbite; TMJ and Sleep near the end).
+- Normalization engine fixes known misrecognitions (Midland→midline, self→ceph, Maxway→mandibular, sees/disease→C/D/E primary teeth), handles Palmer notation, wire/elastic terms, out-of-order fields and continuous dictation. Most exam fields snap to preset standard wording chips.
