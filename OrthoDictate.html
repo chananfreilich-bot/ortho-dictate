@@ -15,7 +15,7 @@
   /* aliases: spoken names that jump to this field, def: default text,   */
   /* optional: only printed when filled                                   */
   /* ------------------------------------------------------------------ */
-  const VERSION = '1.16';
+  const VERSION = '1.17';
   const ARCH_GUARD = true; // marks aliases that must not fire when followed by right/left/and
   const NV = { key: 'nv', label: 'Next Visit', short: 'NV', aliases: ['next visit', 'next appointment', { say: 'nv', mid: true }, { say: 'n v', mid: true }] };
   const NOTES = { key: 'notes', label: 'Notes', aliases: ['notes', 'note', 'comments', 'other'], optional: true };
@@ -1173,7 +1173,30 @@
     /* ---- speech ---- */
     const SR = global.SpeechRecognition || global.webkitSpeechRecognition;
     function status(a, b) { s1.textContent = a; if (b !== undefined) s2.textContent = b; }
+    /* keep the screen on while dictating (phones/laptops sleep otherwise, which stops the mic) */
+    let wakeLock = null, lastHeard = 0, silenceTimer = null, silenceShown = false;
+    async function keepAwake() {
+      try { if (navigator.wakeLock && !wakeLock) { wakeLock = await navigator.wakeLock.request('screen'); wakeLock.addEventListener('release', () => { wakeLock = null; }); } } catch (e) {}
+    }
+    function letSleep() { try { if (wakeLock) wakeLock.release(); } catch (e) {} wakeLock = null; }
+    document.addEventListener('visibilitychange', () => {
+      if (document.visibilityState === 'visible' && state.want) { keepAwake(); if (!micBtn.classList.contains('live')) try { spawn(); } catch (e) {} }
+    });
+    /* warn when the mic is on but nothing at all is coming through */
+    function startSilenceWatch() {
+      lastHeard = Date.now(); silenceShown = false; clearInterval(silenceTimer);
+      silenceTimer = setInterval(() => {
+        if (!state.want) return clearInterval(silenceTimer);
+        if (!silenceShown && Date.now() - lastHeard > 10000) {
+          silenceShown = true;
+          status('Not hearing anything', 'Check the mic is on and not muted or blocked (phone: swipe down → Microphone access; computer: the input device in Sound settings).');
+        }
+      }, 2000);
+    }
+    function heard() { lastHeard = Date.now(); if (silenceShown) { silenceShown = false; status('Listening…', 'Say a field name (e.g. “overjet”), then dictate. “Next” moves on.'); } }
+
     async function startListening() {
+      if (SR) { keepAwake(); startSilenceWatch(); }
       if (!SR) { status('Not supported', 'Use Google Chrome or Microsoft Edge for dictation.'); return; }
       state.want = true;
       if (settings.onDevice && SR.available) {
@@ -1193,8 +1216,9 @@
         try { rec.processLocally = true; } catch (e) {}
         if (global.SpeechRecognitionPhrase) { try { rec.phrases = BIAS_PHRASES.map(p => new global.SpeechRecognitionPhrase(p, 3.0)); } catch (e) {} }
       }
-      rec.onstart = () => { micBtn.classList.add('live'); status('Listening…', 'Say a field name (e.g. “overjet”), then dictate. “Next” moves on.'); };
+      rec.onstart = () => { micBtn.classList.add('live'); if (!silenceShown) status('Listening…', 'Say a field name (e.g. “overjet”), then dictate. “Next” moves on.'); };
       rec.onresult = e => {
+        heard();
         let interim = '';
         for (let i = e.resultIndex; i < e.results.length; i++) {
           const r = e.results[i];
@@ -1215,7 +1239,7 @@
       state.rec = rec;
       try { rec.start(); } catch (e) { status('Could not start', String(e.message || e)); }
     }
-    function stopListening() { state.want = false; if (state.rec) try { state.rec.stop(); } catch (e) {} micBtn.classList.remove('live'); status('Stopped', 'Click the mic (or Alt+D) to continue.'); }
+    function stopListening() { state.want = false; clearInterval(silenceTimer); letSleep(); if (state.rec) try { state.rec.stop(); } catch (e) {} micBtn.classList.remove('live'); status('Stopped', 'Click the mic (or Alt+D) to continue.'); }
     function toggleMic() { state.want ? stopListening() : startListening(); }
 
     /* ---- output ---- */

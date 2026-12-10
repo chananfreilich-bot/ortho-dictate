@@ -50,6 +50,10 @@ Your ⚙ settings and custom words stay on the computer where you set them. Send
 - **🤖 Copy for AI → 📥 Paste AI result:** click Copy for AI and paste into Claude.ai (or another AI chat). Copy its answer, then click Paste AI result → Apply to note. Keep patient names out of it.
 - **↶ Undo** brings back the note from before the tidy-up.
 
+## Phone and screen
+- While the mic is on, the screen stays on (phones and laptops would otherwise go to sleep, which stops the mic). The phone can't keep listening with the screen off.
+- If the mic is on but nothing comes through for about 10 seconds, the panel says "Not hearing anything". On an Android phone, swipe down and check the **Microphone access** tile is on; on a computer, check the input device in Sound settings.
+
 ## Settings (⚙)
 - **Custom words:** if a word keeps coming out wrong, add a line like `nighty => NiTi`. You can also add your own shorthand, like `power chain => PC`.
 - **On-device recognition:** keeps the audio on your computer. It needs a recent Chrome and works best with English (US). Chrome downloads the speech model once.
