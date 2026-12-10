@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Ortho Dictate for Smilecloud
 // @namespace    ortho-dictate
-// @version      1.15
+// @version      1.16
 // @description  Orthodontic voice dictation with consult/adjustment/bonding/etc. templates; inserts the note into the Smilecloud notes box.
 // @include      /^https?:\/\/([^\/]*\.)?smilecloud[^\/]*\/.*$/
 // @include      /^https?:\/\/([^\/]*\.)?smile-cloud[^\/]*\/.*$/
@@ -23,7 +23,7 @@
   /* aliases: spoken names that jump to this field, def: default text,   */
   /* optional: only printed when filled                                   */
   /* ------------------------------------------------------------------ */
-  const VERSION = '1.15';
+  const VERSION = '1.16';
   const ARCH_GUARD = true; // marks aliases that must not fire when followed by right/left/and
   const NV = { key: 'nv', label: 'Next Visit', short: 'NV', aliases: ['next visit', 'next appointment', { say: 'nv', mid: true }, { say: 'n v', mid: true }] };
   const NOTES = { key: 'notes', label: 'Notes', aliases: ['notes', 'note', 'comments', 'other'], optional: true };
@@ -262,6 +262,8 @@
     for (let i = 0; i < 3; i++) s = s.replace(new RegExp('\\b(\\ds)(,?\\s+(?:and|&)?\\s*)' + PLR + '\\b', 'gi'), (m, a, j, w) => a + j + PL[w.toLowerCase()] + 's');
     // primary-tooth letters as heard: "sea/see" = C, "ease" = E, "CNE" = C and E
     s = s.replace(/\bc\s*n\s*e\b/gi, 'C and E').replace(/\bc\s*&\s*e\b/gi, 'C and E');
+    // compact forms typed or heard: "ucs" -> UCs, "lds" -> LDs
+    s = s.replace(/\b([ul])(cs|ds|es|bs|c's|d's|e's)\b/gi, (m, a, l) => a.toUpperCase() + l[0].toUpperCase() + 's');
     // primary-tooth ranges: "Cs to Es" -> "C-Es" (with or without upper/lower)
     {
       const L1 = { c: 'C', d: 'D', b: 'B' }, L2 = { d: 'D', e: 'E', c: 'C' };
@@ -577,6 +579,7 @@
     [/\bwith\s+consider\b/gi, "we'll consider"],
     [/\b(no|a|the|take|took|taking|any)\s+(?:step|steph|stef|steps)\b(?=\s+(?:was|taken|so|yet|today|done)|\s*$|[,.])/gi, '$1 ceph'],
     [/\b(?:l\s?h\s?a|lha|lla)\b/gi, 'LLHA'],
+    [/\bband\s+(?:and|n|&|snf|abd|amd)\s+loop\b/gi, 'band and loop'],
     // records & findings
     [/\b(take|took|taking|have|no|the|a|any)\s+(?:self|chef|sef|cef|seth)\b/gi, '$1 ceph'],
     [/\b(on|in|the)\s+panel\b/gi, '$1 pano'],
@@ -1381,6 +1384,15 @@
       if (t.tagName === 'TEXTAREA' && t.dataset.key) { state.values[t.dataset.key] = t.value; autosize(t); renderNote(); }
     });
     root.addEventListener('change', e => {
+      const ft = e.target;
+      if (ft.tagName === 'TEXTAREA' && ft.dataset.key && ft.value.trim()) {
+        const f = state.tpl.fields.find(x => x.key === ft.dataset.key);
+        const custom = parseCustom(settings.custom).filter(p => !p[0].startsWith('#'));
+        let v = ft.value.split('\n').map(line => line.trim() ? normalize(preFix(line, custom), custom) : line).join('\n');
+        v = snapToOptions(ft.dataset.key, postField(f, v));
+        if (v && v !== ft.value) { state.values[ft.dataset.key] = v; ft.value = v; autosize(ft); renderNote(); }
+        return;
+      }
       const t = e.target, k = t.dataset && t.dataset.s;
       if (!k) return;
       settings[k] = t.type === 'checkbox' ? t.checked : t.value;
