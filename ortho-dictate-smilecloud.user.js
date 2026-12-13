@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Ortho Dictate for Smilecloud
 // @namespace    ortho-dictate
-// @version      1.17
+// @version      1.18
 // @description  Orthodontic voice dictation with consult/adjustment/bonding/etc. templates; inserts the note into the Smilecloud notes box.
 // @include      /^https?:\/\/([^\/]*\.)?smilecloud[^\/]*\/.*$/
 // @include      /^https?:\/\/([^\/]*\.)?smile-cloud[^\/]*\/.*$/
@@ -23,7 +23,7 @@
   /* aliases: spoken names that jump to this field, def: default text,   */
   /* optional: only printed when filled                                   */
   /* ------------------------------------------------------------------ */
-  const VERSION = '1.17';
+  const VERSION = '1.18';
   const ARCH_GUARD = true; // marks aliases that must not fire when followed by right/left/and
   const NV = { key: 'nv', label: 'Next Visit', short: 'NV', aliases: ['next visit', 'next appointment', { say: 'nv', mid: true }, { say: 'n v', mid: true }] };
   const NOTES = { key: 'notes', label: 'Notes', aliases: ['notes', 'note', 'comments', 'other'], optional: true };
@@ -180,7 +180,7 @@
     [/\b(t\.? ?m\.? ?a\.?|beta[- ]titanium|beta[- ]ti)\b/gi, 'TMA'],
     [/\breverse[- ]curve\b/gi, 'RC'],
     // appliances & records
-    [/\b(rapid (?:palatal|maxillary) expander|r\.? ?p\.? ?e\.?)\b/gi, 'RPE'],
+    [/\b(rapid (?:palatal|maxillary) expander|r\.? ?p\.? ?e\.?)\b/gi, 'RPE'], [/\bR\.?P\b\.?/g, 'RPE'],
     [/\b(trans[- ]?palatal arch|t\.? ?p\.? ?a\.?)\b/gi, 'TPA'],
     [/\b(lower lingual holding arch|lower lingual arch|l\.? ?l\.? ?h\.? ?a\.?)\b/gi, 'LLHA'],
     [/\bnance\b/gi, 'Nance'], [/\bherbst\b/gi, 'Herbst'], [/\bfor ?sus\b/gi, 'Forsus'], [/\bhawley\b/gi, 'Hawley'],
@@ -199,7 +199,7 @@
     [/\bketac\b/gi, 'Ketac'], [/\btransbond\b/gi, 'Transbond'], [/\bband[- ]?(lok|lock)\b/gi, 'Band-Lok'], [/\bfuji\b/gi, 'Fuji'],
     [/\bphase\s*(1|i|one)\b/gi, 'Ph I'], [/\bphase\s*(2|ii|two)\b/gi, 'Ph II'],
     [/\btreatment plan\b/gi, 'TxP'], [/\btreatment\b/gi, 'tx'],
-    [/\bdoctor\s+(?=[A-Z])/gi, 'Dr. '], [/\bdr\.?\s+(?=[A-Za-z])/gi, 'Dr. '],
+    [/\bdoctor\s+(?=[A-Z])/gi, 'Dr. '], [/\bdr\.?\s+(?=[A-Za-z])/gi, 'Dr. '], [/\bDr\. ([a-z])/g, (m, c) => 'Dr. ' + c.toUpperCase()],
     [/\bpatient\b/gi, 'pt'], [/\bpatients\b/gi, 'pts'],
     [/\bend[- ]on\b/gi, 'end on'],
     [/\bbite[- ]?(?:turbos?|ramps?)\b/gi, 'BTs'], [/\bbonding\s+(?=BTs\b)/gi, 'bond '],
@@ -358,7 +358,7 @@
   /* field-specific cleanup after normalizing, e.g. "skeletal class one" -> "I" */
   function postField(field, text) {
     if (field && field.key === 'dentition') {
-      const m = text.match(/^(early mixed|late mixed|mixed|permanent|primary|adult)(?:\s+dentition)?\b[\s,:;-]*(.*)$/i);
+      const m = text.match(/^(early mixed|late mixed|mixed|permanent|primary|adult)(?:\s+dentition)?\b[\s,:;-]*(?:(?:primary teeth|primaries)\b\s*(?:are|is|:)?[\s,:]*(?=\S))?(.*)$/i);
       if (m) text = m[1].charAt(0).toUpperCase() + m[1].slice(1).toLowerCase() + (m[2] ? (m[2].startsWith('(') ? ' ' + m[2] : ' (' + m[2].replace(/[,;.]\s*$/, '') + ')') : '');
     }
     if (field && field.roman) text = text.replace(/^(?:Class\s+)?([123])\b/i, (m, n) => ['I', 'II', 'III'][n - 1]);
@@ -470,12 +470,13 @@
     // mid-segment "scratch that": discard what came before it in this segment
     const sIdx = text.search(/\b(?:scratch that|strike that)\b/i);
     if (sIdx > 0) text = text.slice(sIdx).replace(/^(?:scratch that|strike that)[\s,.]*/i, '').trim();
-    let guardLoop = 0;
+    let guardLoop = 0, lead = '';
     const order = compiled.order || [];
     let cur = Math.max(0, order.indexOf(opts && opts.activeKey));
     // right after a field name, another field name is content ("chief complaint crossbite")
     let afterLabel = !!(opts && opts.justLabeled && opts.activeKey === 'cc');
     const toField = e => {
+      if (lead) { actions.push({ type: 'text', text: lead.trim() }); lead = ''; }
       actions.push({ type: 'field', key: e.field.key, fill: e.fill }); cur = e.idx;
       if (e.put) { actions.push({ type: 'text', text: e.put }); afterLabel = false; } else afterLabel = true;
     };
@@ -502,9 +503,13 @@
         }
       }
       if (hit && afterLabel && !hit.put && !hit.fill) {
+        // the field name is content: keep it with the words after it ("impacted UL3", not "impacted, UL3")
         const word = text.match(hit.body)[0];
+        const restAfter = text.slice(word.length);
+        const nextIsName = compiled.some(e => e.start.test(restAfter.replace(/^[\s,.;:]+/, '')));
+        if (!nextIsName && /^\s+\S/.test(restAfter)) { lead = word + ' '; text = restAfter; afterLabel = false; continue; }
         actions.push({ type: 'text', text: word });
-        text = text.slice(word.length); afterLabel = false;
+        text = restAfter; afterLabel = false;
         continue;
       }
       if (hit) {
@@ -522,14 +527,15 @@
           if (mm && mm.index > 0 && (!best || mm.index < best.idx)) best = { idx: mm.index + mm[1].length, e };
         }
         if (best) {
-          actions.push({ type: 'text', text: text.slice(0, best.idx).trim() }); afterLabel = false;
+          actions.push({ type: 'text', text: (lead + text.slice(0, best.idx)).trim() }); afterLabel = false; lead = '';
           text = text.slice(best.idx);
           continue;
         }
       }
-      actions.push({ type: 'text', text: text.trim() });
+      actions.push({ type: 'text', text: (lead + text).trim() }); lead = '';
       break;
     }
+    if (lead) actions.push({ type: 'text', text: lead.trim() });
     return actions.filter(a => a.type !== 'text' || a.text);
   }
 
@@ -591,6 +597,24 @@
     // treatment wording
     [/\bopera\s+braces\b/gi, 'upper braces'], [/\b(?:a\s+)?father\s+by\b/gi, 'followed by'],
     [/\bby\s+the(?=\s+(?:upper|lower|u|l)\s*(?:and|\d|one|two|three|four|five|six|seven|eight))/gi, 'bond'],
+    // v1.16 (from a real consult note)
+    [/\b(?:(?:hot|hut|the)\s+)?(?:chicken|chick|cheek|cheap|chip|chef)\s+complain(?:ts?|ed|ing)?\b/gi, 'chief complaint'],
+    [/\bk[\s-]?(?:9|nine)s?\b/gi, 'canine'],
+    [/\b(permanent|mixed|primary|adult)\s+(?:dentition\s+)?identit(?:y|ies)\b/gi, '$1 dentition'],
+    [/\b(crowding|spacing)\s+modern\b/gi, '$1 moderate'], [/\bmodern\s+(crowding|spacing)\b/gi, 'moderate $1'],
+    [/\bmaxim(?:um|al)\s+(?=midlines?\b)/gi, 'maxillary '],
+    [/\bgovernment\s+(?:mid\s*)?lines?\b/gi, 'mandibular midline'],
+    [/\bcurves?\s+(?:be|bee|b)\b(?:\s+(?:as|is)\b)?/gi, 'curve of spee is'],
+    [/\b(?:suit|sweet|sleet|slit)\s+(?=(?:is\s+)?(?:normal|fine|good|ok|okay|none|no issues)\b)/gi, 'sleep '],
+    [/\bchildren'?s?\s+plan\b/gi, 'treatment plan'],
+    [/\b(?:that\s+)?the\s+plan\s+(?:would|will|should)\s+be\b/gi, 'treatment plan'],
+    // "treatment plan to be comprehensive" is the Treatment (type) field
+    [/\btreatment\s+plan\s+(?:(?:to|will|would|should)\s+be|is)?\s*(?=(?:comprehensive|limited|interceptive|phase|ph\b|spark|space maint))/gi, 'treatment '],
+    [/\b(?:paria|pareo|pario)\b/gi, 'perio'],
+    // "mild maxillary / mild mandibular" heard as "Mad Max" / "madman"
+    [/\b(?:mad|mud|mild)\s+max(?:illary)?\b(?:[\s,]+maxillary\b)?/gi, 'mild maxillary'],
+    [/\b(?:mad|mild)\s?man(?:\s?dibular)?\b(?:[\s,]+mandibular\b)?/gi, 'mild mandibular'],
+    [/\bangles?\s+(?:and|in|an|n)\s+(?=(?:[1-3]|one|two|three|class|I{1,3})\b)/gi, 'angle class '],
   ];
 
   /* "2 mm overjet" / "deep overbite, normal overjet" -> name first, but only when the value after the
@@ -627,12 +651,12 @@
     { key: 'div', re: /\b(?:normo|hyper|hypo)divergent\b/gi },
     { key: 'dentition', re: /\b(early mixed|late mixed|permanent|mixed|primary|adult)\s+dentition\b/gi,
       val: (m, rest) => {
-        let r = rest.replace(/^[,:;\s]*(?:(?:pt|patient)\s+)?(?:is|has|with)?[,:\s]*/i, '').replace(/[,;]\s*$/, '');
+        let r = rest.replace(/^[,:;\s]*(?:(?:pt|patient)\s+)?(?:is|has|with)?[,:\s]*/i, '').replace(/^(?:primary teeth|primaries)\b\s*(?:are|is|:)?[,:\s]*(?=\S)/i, '').replace(/[,;]\s*$/, '');
         // a plain list of teeth ("URC/E ULC and LEs") gets commas; a sentence is left alone
         if (!r.replace(/\b(?:[UL][RL]?[A-E1-8](?:\/[A-E])?s?|[UL]?C-Es|and)\b|[,\s]/g, '')) r = r.replace(/,?\s+(?:and\s+)?(?=(?:[UL][RL][A-E1-8]|[UL][A-E]s|[UL]C-Es)\b)/g, ', ');
         return cap(m[1].toLowerCase()) + (r ? ' (' + r + ')' : '');
       } },
-    { key: '@class', re: /\b(?:(?:end[- ]on|(?:1\/2|1\/4|3\/4|full)\s+cusp|(?:full|half)\s+(?:a\s+)?step)\s+)?Class\s+I{1,3}\b(?:\s+div\s+[12])?(?!\s+elastics)/g },
+    { key: '@class', re: /\b(?:(?:slight(?:ly)?|mild)\s+)?(?:(?:end[- ]on|(?:1\/2|1\/4|3\/4|full)\s+cusp|(?:full|half)\s+(?:a\s+)?step)\s+)?Class\s+I{1,3}\b(?:\s+div\s+[12])?(?!\s+elastics)/g },
     { key: '@midlines', re: /\b(?:(?:both|the|both the)\s+)?midlines\s+(?:are\s+)?(on|centered|coincident)\b/gi },
     { key: 'max', re: /\b(?:(mild(?:ly)?|slight(?:ly)?|moderate(?:ly)?|severe(?:ly)?|minimal)\s+)?(?:maxillary|upper)\s+(spacing|crowding|crowded|spaced)\b/gi,
       val: (m, rest) => [m[1], m[2]].filter(Boolean).join(' ') + (rest ? ' ' + rest : '') },
@@ -643,9 +667,9 @@
   ];
 
   // values that end a short field; anything after them goes to the next field
-  const CLASS_GRAMMAR = /^((?:(?:(?:1\/2|1\/4|3\/4|full)\s+cusp|end[- ]on|(?:full|half)\s+(?:a\s+)?step)\s+)?(?:Class\s+)?(?:I{1,3}|end[- ]on)(?:\s+div\s+[12])?(?:\s*,?\s*(?:and\s+)?(?:bilaterally|bilateral|on\s+(?:the\s+)?(?:right|left|R|L)(?:\s+side)?|(?:on\s+)?both\s+sides|(?:on\s+the\s+)?(?:right|left)\s+side|(?:1\/2|1\/4|3\/4|full)\s+cusp(?:\s+Class\s+I{1,3})?|Class\s+I{1,3}(?:\s+div\s+[12])?\s+on\s+the\s+(?:right|left)))*)(?=\s|$|[,.;])[\s,.;]*(.*)$/i;
+  const CLASS_GRAMMAR = /^((?:(?:slight(?:ly)?|mild)\s+)?(?:(?:(?:1\/2|1\/4|3\/4|full)\s+cusp|end[- ]on|(?:full|half)\s+(?:a\s+)?step)\s+)?(?:Class\s+)?(?:I{1,3}|end[- ]on)(?:\s+div\s+[12])?(?:\s*,?\s*(?:and\s+)?(?:bilaterally|bilateral(?!\s+(?:posterior|crossbites?)\b)|on\s+(?:the\s+)?(?:right|left|R|L)(?:\s+side)?|(?:on\s+)?both\s+sides(?!\s+(?:posterior|anterior|crossbites?)\b)|(?:on\s+the\s+)?(?:right|left)\s+side|(?:1\/2|1\/4|3\/4|full)\s+cusp(?:\s+Class\s+I{1,3})?|Class\s+I{1,3}(?:\s+div\s+[12])?\s+on\s+the\s+(?:right|left)))*)(?=\s|$|[,.;])[\s,.;]*(.*)$/i;
   const TX_GRAMMAR = /^((?:(?:extended|limited|comprehensive|full|interceptive|early)\s+)?(?:Ph\s+II?(?:\s+(?:and|&|\+)\s+Ph\s+II)?|comprehensive tx|limited tx|comprehensive|limited|recall|observation|observe|space maintenance|space maintainer|Phase I treatment|Comprehensive treatment|Spark(?:\s+aligners)?|habit appliance|retreat(?:ment)?(?:\s+or\s+retention)?|retention|retainers only|no tx|none|monitor)(?:\s+tx)?)\b[\s,.;]*(.*)$/i;
-  const DURATION = /[,;]?\s*(?:(?:and\s+)?(?:all\s+)?(?:the\s+)?(?:whole\s+|entire\s+|total\s+|overall\s+)?(?:tx|txs|treatments?|it|this)\s+(?:will\s+|should\s+|would\s+)?(?:probably\s+)?(?:take|takes|last|lasts)\s+(?:about\s+|approximately\s+|around\s+|roughly\s+)?|(?:for\s+)?(?:about|approximately|approx\.?|around|roughly)\s+)(\d+(?:-\d+)?\s*(?:mo|yrs?))\b/gi;
+  const DURATION = /[,;]?\s*(?:(?:we(?:'re|\s+are)\s+)?looking\s+at\s+(?:about\s+|approximately\s+|around\s+|roughly\s+)?(?:the\s+)?|(?:and\s+)?(?:all\s+)?(?:the\s+)?(?:whole\s+|entire\s+|total\s+|overall\s+)?(?:tx|txs|treatments?|it|this)\s+(?:will\s+|should\s+|would\s+)?(?:probably\s+)?(?:take|takes|last|lasts)\s+(?:about\s+|approximately\s+|around\s+|roughly\s+)?|(?:for\s+)?(?:about|approximately|approx\.?|around|roughly)\s+)(\d+(?:-\d+)?\s*(?:mo|yrs?))\b/gi;
 
   function cleanPiece(t) {
     if (/^\s*(?:the|a|an|and|or|of|so|um+|uh+|is|are|was)\s*[,.]?\s*$/i.test(t || '')) return '';
@@ -692,12 +716,12 @@
         const g = text.match(CLASS_GRAMMAR);
         if (g && g[2]) {
           text = g[1]; rest = g[2]; restKey = keys[keys.indexOf(key) + 1];
-          if (key === 'canine' && has('ob')) restKey = /^(?:none|no\b|anterior|posterior|bilateral|right posterior|left posterior)/i.test(rest) && has('xb') ? 'xb' : 'ob';
+          if (key === 'canine' && has('ob')) restKey = /^(?:none|no\b|anterior|posterior|bilateral|right posterior|left posterior|(?:on\s+)?both\s+sides\s+posterior)/i.test(rest) && has('xb') ? 'xb' : 'ob';
         }
       }
       if ((key === 'tx' || key === 'txp') && has('time')) {
         text = text.replace(DURATION, (m, d) => {
-          if (empty('time')) { appendValue(st, 'time', d, cfg); return ''; }
+          if (empty('time')) { appendValue(st, 'time', snapToOptions('time', d), cfg); return ''; }
           return st.values.time.replace(/\s/g, '') === d.replace(/\s/g, '') ? '' : m;
         });
         text = cleanPiece(text);
@@ -868,6 +892,7 @@
   const ARCH_OPT = {
     chips: ['Adequate', 'Mild crowding', 'Moderate crowding', 'Severe crowding', 'Mild spacing', 'Moderate spacing', 'Severe spacing'],
     snap: [
+      [/^(crowding|spacing)\s+(mild|moderate|severe|slight|minimal)\b/i, '$2 $1'],
       [/^(?:normal|adequate|wnl|well aligned|aligned|good|fine|no crowding|no spacing|no crowding or spacing)\b\.?$/i, 'Adequate'],
       [/\b(?:slight(?:ly)?|minimal|minor|mild(?:ly)?|a little)\s+(?:bit\s+of\s+)?(crowd\w*|spac\w*)/gi, (m, w) => 'mild ' + (/^crowd/i.test(w) ? 'crowding' : 'spacing')],
       [/\bmoderate(?:ly)?\s+(crowd\w*|spac\w*)/gi, (m, w) => 'moderate ' + (/^crowd/i.test(w) ? 'crowding' : 'spacing')],
@@ -902,7 +927,7 @@
     xb: { multi: true, chips: ['None', 'Anterior crossbite ({})', 'Bilateral posterior crossbite', 'Right posterior crossbite', 'Left posterior crossbite', '+with functional shift', '+no functional shift'],
       snap: [
         [/^(?:none|no|no crossbites?|negative)\b\.?$/i, 'None'],
-        [/\b(?:bilateral\s+posterior(?:\s+crossbites?)?|posterior\s+crossbites?\s+(?:on\s+)?(?:both\s+sides|bilateral(?:ly)?)|bilateral\s+crossbites?)\b/gi, 'bilateral posterior crossbite'],
+        [/\b(?:(?:on\s+)?both\s+sides\s+posterior(?:\s+crossbites?)?|bilateral\s+posterior(?:\s+crossbites?)?|posterior\s+crossbites?\s+(?:on\s+)?(?:both\s+sides|bilateral(?:ly)?)|bilateral\s+crossbites?)\b/gi, 'bilateral posterior crossbite'],
         [/\b(?:right(?:[- ]sided?)?\s+posterior(?:\s+crossbites?)?|posterior\s+crossbites?\s+(?:on\s+)?(?:the\s+)?right(?:\s+side)?)\b/gi, 'right posterior crossbite'],
         [/\b(?:left(?:[- ]sided?)?\s+posterior(?:\s+crossbites?)?|posterior\s+crossbites?\s+(?:on\s+)?(?:the\s+)?left(?:\s+side)?)\b/gi, 'left posterior crossbite'],
         [/\b(?:with|has|and)\s+(?:a\s+)?(?:(right|left)\s+)?functional\s+shift(?:\s+to\s+the\s+(right|left))?/gi, (m, a, b) => 'with functional shift' + ((a || b) ? ' (to the ' + (a || b).toLowerCase() + ')' : '')],
