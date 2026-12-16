@@ -15,10 +15,10 @@
   /* aliases: spoken names that jump to this field, def: default text,   */
   /* optional: only printed when filled                                   */
   /* ------------------------------------------------------------------ */
-  const VERSION = '1.18';
+  const VERSION = '1.19';
   const ARCH_GUARD = true; // marks aliases that must not fire when followed by right/left/and
   const NV = { key: 'nv', label: 'Next Visit', short: 'NV', aliases: ['next visit', 'next appointment', { say: 'nv', mid: true }, { say: 'n v', mid: true }] };
-  const NOTES = { key: 'notes', label: 'Notes', aliases: ['notes', 'note', 'comments', 'other'], optional: true };
+  const NOTES = { key: 'notes', label: 'Notes', aliases: ['notes', 'note', 'comments', 'other', 'also note that', 'also notes that', 'also note', 'please note that'], optional: true };
   const U = { key: 'u', label: 'Upper', short: 'U', aliases: ['upper', 'upper arch', 'maxillary', 'maxillary arch', 'u'], guard: ARCH_GUARD };
   const L = { key: 'l', label: 'Lower', short: 'L', aliases: ['lower', 'lower arch', 'mandibular', 'mandibular arch'], guard: ARCH_GUARD };
   const ELAS = { key: 'elastics', label: 'Elastics', short: 'E', aliases: ['elastics', 'elastic', 'elastic pattern', 'rubber bands', 'rubber band', { say: 'no elastics', put: 'None' }] };
@@ -455,6 +455,20 @@
     return { e: best.e, len: m[0].length };
   }
 
+  /* EXAM START — a consult recording often begins during the jaw/tongue exam ("open, close, tongue out").
+     Nothing is written until one of these is heard. Returns the phrase from that point on, or null. */
+  const START_KEYS = ['cc', 'ldv', 'skel'];
+  const START_RE = /\b(?:(?:chief|cheif|cheap)(?:'s)?\s+(?:complain\w*|compliant|concerns?)|she\s+complained|last\s+dental\s+visit|skeletal)\b/i;
+  const needsStart = tpl => START_KEYS.every(k => tpl.fields.some(f => f.key === k));
+  function findStart(raw, custom, prevRaw) {
+    const tail = String(prevRaw || '').trim().split(/\s+/).slice(-2).join(' '); // "chief" | "complaint crowding"
+    for (const t of [raw, preFix(raw, custom), (tail + ' ' + raw).trim()]) {
+      const m = START_RE.exec(t);
+      if (m) return t.slice(m.index);
+    }
+    return null;
+  }
+
   /* Pure router: returns list of actions so it can be unit-tested */
   function routeSegment(raw, compiled, opts) {
     const actions = [];
@@ -494,7 +508,7 @@
           continue;
         }
       }
-      if (hit && afterLabel && !hit.put && !hit.fill) {
+      if (hit && afterLabel && !hit.put && !hit.fill && !(START_KEYS.includes(hit.field.key) && START_RE.test(hit.alias))) {
         // the field name is content: keep it with the words after it ("impacted UL3", not "impacted, UL3")
         const word = text.match(hit.body)[0];
         const restAfter = text.slice(word.length);
@@ -535,6 +549,35 @@
   /* MISHEARD PHRASES — fixed on the raw words before field detection    */
   /* ------------------------------------------------------------------ */
   const PRE_FIX = [
+    // v1.19 (from three real consult notes)
+    [/\bmile\s+(?:the\s+)?(?=max|mand|over|crowd|spac)/gi, 'mild '],
+    [/\bmax(?:i|\s+are)\s+(?=crowd|spac|moderate|mild|severe|midline)/gi, 'maxillary '],
+    [/\bmax(?:i|\s+are)\s*$/gi, 'maxillary'],
+    [/\b(?:motor|mod\s+or)\s+(?=over|max|mand|crowd|spac|upper|lower)/gi, 'moderate '],
+    [/\bcrowd\s+in\s+it\b/gi, 'crowding'],
+    [/\bvendibular\b/gi, 'mandibular'], [/\benduro\s+(?=crowd|spac)/gi, 'mandibular '],
+    [/\bnaramaxilla\b/gi, 'narrow maxilla'],
+    [/\bmakes\s+(?:everything(?=\s+is\s+(?:on|off)\b)|it\s+midline\b)/gi, 'maxillary midline'],
+    [/\bmy\s+(?:bedroom\s+line|favou?rite\s+midline)\b|\b(?:by\s+the\s+)?riverland(?=\s+(?:is\s+)?(?:on|off)\b)/gi, 'mandibular midline'],
+    [/\bto\s+midline(?=\s+is\b.*\bmandibular\s+midline\b)/gi, 'maxillary midline'],
+    [/\bcursed\s+(?=is\s+(?:normal|flat|deep|mild|moderate|severe|reverse))/gi, 'curve of spee '],
+    [/\b(?:horizon|elijah)\s+(?=is\s+(?:good|great|excellent|fair|poor|bad|ok|okay)\b)/gi, 'oral hygiene '],
+    [/\bimpact\s+(?:of|the)\s+teeth\b/gi, 'impacted teeth'],
+    [/\bno\s+missing\s+(?:teeth\s+)?(?:or|and|nor)\s+(?:no\s+)?impacted\s+teeth\b/gi, 'no missing teeth, no impacted teeth'],
+    [/\b(?:has\s+)?(?:an?\s+)?history\s+of\s+(?:red\s+)?TMJ\s+(?=clicking|clinton|popping|pain)/gi, 'TMJ: history of '],
+    [/\ball\s+the\s+ectopic\b/gi, 'although ectopic'], [/\bup\s+around\s+(?=(?:[1-8]|one|two|three|four|five|six|seven|eight)\b)/gi, 'upper right '],
+    [/\b(right|left)\s+d\s?n\s?a\b/gi, '$1 D and E'], [/\bengland\s+(?=(?:class|end[\s-]on|half|full|one|two|three|[123])\b)/gi, 'angle class '],
+    [/\bhalf[\s-]+stop\b/gi, 'half step'], [/\bcanine(\s+class)?\s+it'?s\s+like\b/gi, 'canine$1 slight'],
+    [/\bclinton\b(?=\s+(?:and|or)\s+(?:pain|popping))/gi, 'clicking'],
+    [/\bfor\s+sleep\s+(?=has|have|had|is|he|she|there|normal|no\b)/gi, 'sleep: '],
+    [/\bimagine\s+(?=history\s+of\b)/gi, ''],
+    [/\btrim\s+kind\s+of\s+(?=comprehensive|limited|phase)/gi, 'treatment '],
+    [/\bmake\s+sure\s+it\s+would\s+be\s+to\b/gi, 'next visit'], [/\bnext\s+visit\s+(?:would|will)\s+be(?:\s+to)?\b/gi, 'next visit'],
+    [/\btreatment\s+(plan\s+)?(?:would|will)\s+be\s+(?:an?\s+)?/gi, 'treatment $1'],
+    [/^\s*plan\s+(?:would|will)\s+be\s+/gi, 'treatment plan '],
+    [/\bgingular\b/gi, 'gingival'],
+    [/\b(?:XL|excel|exo)\s+over\s+meaning\b/gi, 'exo of remaining'], [/\b(?:XL|excel)\s+of\b/gi, 'exo of'],
+    [/\bor\s+for\s+all\s+for\b/gi, 'referral for'],
     // field names Chrome mishears
     [/\bover\s+(?:jet|jets|jeff|chef|check|yet|jed|jett|get)\b/gi, 'overjet'],
     [/\bmid\s*-?\s*lands?\b|\bmid\s+lines?\b|\bmidland\b/gi, m => /s$/i.test(m) ? 'midlines' : 'midline'],
@@ -616,7 +659,7 @@
   const SW_DESC = '(?:normal|deep|severe|minimal|increased|insufficient|excessive|reduced|decreased|mild|moderate|ideal|negative|open|edge to edge|deep impinging)';
   const SW_NUM = '(?:(?:\\d+(?:\\.\\d+)?|one|two|three|four|five|six|seven|eight|nine|ten|half(?:\\s+a)?)\\s*(?:mm|millimeters?|millimetres?|%|percent))';
   const SW_AFTER = '(?=\\s*(?:$|[,.;]|(?:and\\s+)?' + SW_NEXT + '\\b|(?:and\\s+)?(?:' + SW_DESC + '|' + SW_NUM + ')\\s+(?:of\\s+)?' + SW_LAB + '\\b))';
-  const SW_PREV = '(^|[,.;]\\s*|\\b(?:normal|none|on|good|fair|I{1,3}|sides?|mm|%|\\d|' + SW_DESC.slice(3, -1) + ')\\s+)';
+  const SW_PREV = '(^|[,.;]\\s*|\\b(?:normal|none|crossbites?|on|good|fair|I{1,3}|sides?|mm|%|\\d|' + SW_DESC.slice(3, -1) + ')\\s+)';
   const SWAP_RULES = [
     [new RegExp('\\b(' + SW_NUM + ')\\s+(?:of\\s+)?(?:an?\\s+)?(' + SW_LAB + ')\\b' + SW_AFTER, 'gi'), '$2 $1,'],
     [new RegExp(SW_PREV + '(' + SW_DESC + ')\\s+(' + SW_LAB + ')\\b' + SW_AFTER, 'gi'), '$1$3 $2,']
@@ -641,6 +684,7 @@
     { key: 'habits', re: /\b(?:thumb[- ]?suck(?:ing|er)?|finger[- ]?sucking|digit\s+sucking|tongue[- ]?thrust(?:ing)?|lip\s+(?:chewing|biting|sucking)|bruxism|bruxing)\b/gi },
     { key: 'trans', re: /\b(?:narrow|constricted)\s+(?:lower\s+(?:arch|jaw)|mandibular\s+arch|mandible)\b|\b(?:narrow|constricted|wide|broad)\s+(?:maxilla|upper arch|palate)\b|\bmaxillary constriction\b|\btransverse deficiency\b/gi },
     { key: 'div', re: /\b(?:normo|hyper|hypo)divergent\b/gi },
+    { key: 'xb', always: true, re: /\b(?:(?:with|has|no)\s+)?(?:a\s+)?functional\s+shift(?:\s+to\s+(?:the\s+)?(?:right|left))?\b/gi },
     { key: 'dentition', re: /\b(early mixed|late mixed|permanent|mixed|primary|adult)\s+dentition\b/gi,
       val: (m, rest) => {
         let r = rest.replace(/^[,:;\s]*(?:(?:pt|patient)\s+)?(?:is|has|with)?[,:\s]*/i, '').replace(/^(?:primary teeth|primaries)\b\s*(?:are|is|:)?[,:\s]*(?=\S)/i, '').replace(/[,;]\s*$/, '');
@@ -661,13 +705,13 @@
   // values that end a short field; anything after them goes to the next field
   const CLASS_GRAMMAR = /^((?:(?:slight(?:ly)?|mild)\s+)?(?:(?:(?:1\/2|1\/4|3\/4|full)\s+cusp|end[- ]on|(?:full|half)\s+(?:a\s+)?step)\s+)?(?:Class\s+)?(?:I{1,3}|end[- ]on)(?:\s+div\s+[12])?(?:\s*,?\s*(?:and\s+)?(?:bilaterally|bilateral(?!\s+(?:posterior|crossbites?)\b)|on\s+(?:the\s+)?(?:right|left|R|L)(?:\s+side)?|(?:on\s+)?both\s+sides(?!\s+(?:posterior|anterior|crossbites?)\b)|(?:on\s+the\s+)?(?:right|left)\s+side|(?:1\/2|1\/4|3\/4|full)\s+cusp(?:\s+Class\s+I{1,3})?|Class\s+I{1,3}(?:\s+div\s+[12])?\s+on\s+the\s+(?:right|left)))*)(?=\s|$|[,.;])[\s,.;]*(.*)$/i;
   const TX_GRAMMAR = /^((?:(?:extended|limited|comprehensive|full|interceptive|early)\s+)?(?:Ph\s+II?(?:\s+(?:and|&|\+)\s+Ph\s+II)?|comprehensive tx|limited tx|comprehensive|limited|recall|observation|observe|space maintenance|space maintainer|Phase I treatment|Comprehensive treatment|Spark(?:\s+aligners)?|habit appliance|retreat(?:ment)?(?:\s+or\s+retention)?|retention|retainers only|no tx|none|monitor)(?:\s+tx)?)\b[\s,.;]*(.*)$/i;
-  const DURATION = /[,;]?\s*(?:(?:we(?:'re|\s+are)\s+)?looking\s+at\s+(?:about\s+|approximately\s+|around\s+|roughly\s+)?(?:the\s+)?|(?:and\s+)?(?:all\s+)?(?:the\s+)?(?:whole\s+|entire\s+|total\s+|overall\s+)?(?:tx|txs|treatments?|it|this)\s+(?:will\s+|should\s+|would\s+)?(?:probably\s+)?(?:take|takes|last|lasts)\s+(?:about\s+|approximately\s+|around\s+|roughly\s+)?|(?:for\s+)?(?:about|approximately|approx\.?|around|roughly)\s+)(\d+(?:-\d+)?\s*(?:mo|yrs?))\b/gi;
+  const DURATION = /[,;]?\s*(?:(?:we(?:'re|\s+are)\s+)?looking\s+at\s+(?:about\s+|approximately\s+|around\s+|roughly\s+)?(?:the\s+)?|(?:and\s+)?(?:all\s+)?(?:the\s+)?(?:whole\s+|entire\s+|total\s+|overall\s+)?(?:tx|txs|treatments?|it|this)\s+(?:will\s+|should\s+|would\s+)?(?:probably\s+)?(?:take|takes|last|lasts)\s+(?:about\s+|approximately\s+|around\s+|roughly\s+)?|(?:for\s+)?(?:about|approximately|approx\.?|around|roughly)\s+)(\d+(?:\s*(?:-|to)\s*\d+)?\s*(?:mo|yrs?))\b/gi;
 
   function cleanPiece(t) {
-    if (/^\s*(?:the|a|an|and|or|of|so|um+|uh+|is|are|was)\s*[,.]?\s*$/i.test(t || '')) return '';
+    if (/^\s*(?:the|a|an|and|but|or|of|so|um+|uh+|is|are|was)\s*[,.]?\s*$/i.test(t || '')) return '';
     t = (t || '').replace(/^(?:[\s,;:]|\.(?!\d))+/, '').replace(/^(?:and|or|so|um+|uh+)\b[\s,]*/i, '');
     let prev;
-    do { prev = t; t = t.replace(/[\s,;:]+$/, '').replace(/\s+(?:and|or|of|the|a|an|um+|uh+|so|with|is|are)$/i, ''); } while (t !== prev);
+    do { prev = t; t = t.replace(/[\s,;:]+$/, '').replace(/\s+(?:and|but|or|of|the|a|an|um+|uh+|so|with|is|are)$/i, ''); } while (t !== prev);
     return t.trim();
   }
   const PROSE = ['cc', 'txp', 'notes', 'next', 'instr'];
@@ -702,13 +746,18 @@
       if (key === 'dentition' && /^(?:early mixed|late mixed|mixed|permanent|primary|adult)$/i.test((st.values.dentition || '').trim())) {
         text = st.values.dentition.trim() + ' ' + text; st.values.dentition = '';
       }
+      const dm = key === 'dentition' && (st.values.dentition || '').trim().match(/^(Early mixed|Late mixed|Mixed|Permanent|Primary|Adult) \(([^()]*)\)$/);
+      if (dm) {
+        const teeth = normalize(dm[2] + ' ' + text);
+        text = dm[1] + ' ' + teeth; st.values.dentition = '';
+      }
       text = postField(f, text);
       let rest = '', restKey = null;
       if (f.roman && empty(key) && depth < 6) {
         const g = text.match(CLASS_GRAMMAR);
         if (g && g[2]) {
           text = g[1]; rest = g[2]; restKey = keys[keys.indexOf(key) + 1];
-          if (key === 'canine' && has('ob')) restKey = /^(?:none|no\b|anterior|posterior|bilateral|right posterior|left posterior|(?:on\s+)?both\s+sides\s+posterior)/i.test(rest) && has('xb') ? 'xb' : 'ob';
+          if (key === 'canine' && has('ob')) restKey = /^(?:none|no\b|anterior|posterior|bilateral|right posterior|left posterior|partial|(?:on\s+)?both\s+sides\s+posterior)/i.test(rest) && has('xb') ? 'xb' : 'ob';
         }
       }
       if ((key === 'tx' || key === 'txp') && has('time')) {
@@ -786,7 +835,7 @@
           if (restTxt) place('lmid', restTxt);
           return;
         }
-        if (!empty(h.a.key) && h.a.key !== st.active) return place(st.active, whole);
+        if (!empty(h.a.key) && h.a.key !== st.active && !h.a.always) return place(st.active, whole);
         const v = h.a.val ? h.a.val(h.m, restTxt) : whole;
         if (v && typeof v === 'object') {
           place(h.a.key, v.text);
@@ -878,7 +927,7 @@
   const CLASS_OPT = {
     chips: ['Class I', 'End-on Class II', 'Full step Class II', 'End-on Class III', 'Full step Class III', '+right side', '+left side', '+both sides'],
     chipVal: { 'Class I': 'I' },
-    snap: [[/\b(?:half|1\/2)\s+(?:a\s+)?(?:step|cusp)\b|\bend[- ]on\b/gi, 'End-on'], [/\bfull\s+(?:step|cusp|class)\b/gi, 'Full step']].concat(SIDE_FIX)
+    snap: [[/\s+and\s*,/gi, ','], [/\b(?:half|1\/2)\s+(?:a\s+)?(?:step|cusp)\b|\bend[- ]on\b/gi, 'End-on'], [/\bfull\s+(?:step|cusp|class)\b/gi, 'Full step']].concat(SIDE_FIX)
       .concat([[/^,\s*/, ''], [/\b(End-on|Full step)\s+(I{1,3})\b/g, '$1 Class $2'], [/^(?:Class\s+)?(I{1,3})\s*,\s*(right|left|both)/, '$1, $2']])
   };
   const ARCH_OPT = {
@@ -1038,6 +1087,7 @@
   .btns{display:flex;flex-wrap:wrap;gap:6px}
   .btns.ai{margin-top:6px}
   .btns.ai button{border-color:#7a5bb5;color:#5b3f96}
+  .gate{margin:6px 10px;padding:8px;border:1px solid #e0b040;background:#fff7dd;color:#5c4300;border-radius:6px;font-size:12px}
   .paste{margin-top:8px}
   .paste textarea{width:100%;min-height:120px;border:1px solid #b9a6dd;border-radius:6px;padding:6px;font-family:ui-monospace,Consolas,monospace;font-size:12px}
   .btns button{border:1px solid #0f5c6e;background:#fff;color:#0f5c6e;border-radius:7px;padding:6px 10px;font-size:12px;cursor:pointer;font-weight:600}
@@ -1064,7 +1114,7 @@
   ].join('\n');
 
   function loadSettings() {
-    const d = { lang: 'en-US', shortLabels: false, midSentence: true, includeEmpty: true, commaJoin: false, onDevice: false, custom: DEFAULT_CUSTOM, templatesJSON: '' };
+    const d = { lang: 'en-US', shortLabels: false, midSentence: true, includeEmpty: true, commaJoin: false, onDevice: false, custom: DEFAULT_CUSTOM, templatesJSON: '', waitStart: true };
     try { return Object.assign(d, JSON.parse(localStorage.getItem('orthoDictate.settings') || '{}')); } catch (e) { return d; }
   }
   function saveSettings(s) { try { localStorage.setItem('orthoDictate.settings', JSON.stringify(s)); } catch (e) {} }
@@ -1077,7 +1127,7 @@
     let templates = DEFAULT_TEMPLATES;
     if (settings.templatesJSON) { try { templates = JSON.parse(settings.templatesJSON); } catch (e) { templates = DEFAULT_TEMPLATES; } }
 
-    const state = { tpl: null, compiled: null, values: {}, active: null, history: [], want: false, rec: null };
+    const state = { tpl: null, compiled: null, values: {}, active: null, history: [], want: false, rec: null, waiting: false, skipped: [] };
 
     root.innerHTML = `<style>${CSS}</style>
     <div class="od">
@@ -1091,6 +1141,10 @@
           <button class="mic" data-act="mic" title="Start/stop dictation (Alt+D)">🎙</button>
           <div class="st"><div class="s1">Ready</div><div class="s2">Pick a template, click Mic, say a field name, then dictate.</div></div>
         </div>
+      </div>
+      <div class="gate hide">
+        <div><b>Not writing yet.</b> Starts at “chief complaint”, “last dental visit” or “skeletal class”.</div>
+        <div class="btns"><button data-act="startnow">▶ Start now</button><button data-act="useskipped" class="hide" title="If the start words were missed, this puts everything heard so far into the note">↩ Use what was skipped</button></div>
       </div>
       <div class="body main"></div>
       <div class="out main">
@@ -1133,6 +1187,9 @@
         t.fields.forEach(f => { if (f.def) state.values[f.key] = f.def; });
       }
       state.active = (t.fields.find(f => !f.def) || t.fields[0]).key;
+      if (!keepValues) { state.skipped = []; state.waiting = settings.waitStart && needsStart(t); }
+      else if (!needsStart(t) || !settings.waitStart) state.waiting = false;
+      renderGate();
       renderTabs(); renderFields(); renderNote();
     }
     function renderFields() {
@@ -1182,8 +1239,24 @@
       bodyEl.querySelectorAll('textarea[data-key]').forEach(ta => { ta.value = state.values[ta.dataset.key] || ''; autosize(ta); });
       setActive(state.active); renderNote();
     }
+    function renderGate() {
+      $('.gate').classList.toggle('hide', !state.waiting);
+      $('[data-act="useskipped"]').classList.toggle('hide', !state.skipped.length);
+    }
+    function listenHint() { return state.waiting ? 'Waiting for “chief complaint”, “last dental visit” or “skeletal class”.' : 'Say a field name (e.g. “overjet”), then dictate. “Next” moves on.'; }
+    function openGate(useSkipped) {
+      const held = state.skipped; state.waiting = false; state.skipped = []; renderGate();
+      if (useSkipped) held.forEach(handleSegment);
+      if (state.want) status('Listening…', listenHint());
+    }
     function handleSegment(raw) {
       const custom = parseCustom(settings.custom).filter(p => !p[0].startsWith('#'));
+      if (state.waiting) {
+        if (CMD.stop.test(raw.trim())) return stopListening();
+        const from = findStart(raw, custom, state.skipped[state.skipped.length - 1]);
+        if (from === null) { state.skipped.push(raw); renderGate(); return; } // kept in memory only, until the note starts
+        openGate(false); raw = from;
+      }
       const effects = applySegment(raw, state.tpl, state.compiled, state,
         { midSentence: settings.midSentence, commaJoin: settings.commaJoin, custom });
       refreshAll();
@@ -1218,7 +1291,7 @@
         }
       }, 2000);
     }
-    function heard() { lastHeard = Date.now(); if (silenceShown) { silenceShown = false; status('Listening…', 'Say a field name (e.g. “overjet”), then dictate. “Next” moves on.'); } }
+    function heard() { lastHeard = Date.now(); if (silenceShown) { silenceShown = false; status('Listening…', listenHint()); } }
 
     async function startListening() {
       if (SR) { keepAwake(); startSilenceWatch(); }
@@ -1241,7 +1314,7 @@
         try { rec.processLocally = true; } catch (e) {}
         if (global.SpeechRecognitionPhrase) { try { rec.phrases = BIAS_PHRASES.map(p => new global.SpeechRecognitionPhrase(p, 3.0)); } catch (e) {} }
       }
-      rec.onstart = () => { micBtn.classList.add('live'); if (!silenceShown) status('Listening…', 'Say a field name (e.g. “overjet”), then dictate. “Next” moves on.'); };
+      rec.onstart = () => { micBtn.classList.add('live'); if (!silenceShown) status('Listening…', listenHint()); };
       rec.onresult = e => {
         heard();
         let interim = '';
@@ -1249,7 +1322,7 @@
           const r = e.results[i];
           if (r.isFinal) handleSegment(r[0].transcript); else interim += r[0].transcript;
         }
-        s2.textContent = interim ? '… ' + interim : 'Listening…';
+        s2.textContent = state.waiting ? (interim ? '(not written) … ' + interim : listenHint()) : interim ? '… ' + interim : 'Listening…';
       };
       rec.onerror = e => {
         if (e.error === 'not-allowed' || e.error === 'service-not-allowed') { state.want = false; status('Microphone blocked', 'Allow microphone access for this site (lock icon in address bar).'); }
@@ -1355,6 +1428,7 @@
         <label><input type="checkbox" data-s="onDevice" ${settings.onDevice ? 'checked' : ''}> On-device recognition when available (audio stays on this computer; Chrome downloads a model once; best with English US)</label>
         <label><input type="checkbox" data-s="midSentence" ${settings.midSentence ? 'checked' : ''}> Recognize field names without pausing, in any order (the note is always printed in template order)</label>
         <label><input type="checkbox" data-s="commaJoin" ${settings.commaJoin ? 'checked' : ''}> Put a comma between phrases (each pause = new phrase)</label>
+        <label><input type="checkbox" data-s="waitStart" ${settings.waitStart ? 'checked' : ''}> Consult: don't write anything until I say “chief complaint”, “last dental visit” or “skeletal class”</label>
         <h4>Note</h4>
         <label><input type="checkbox" data-s="shortLabels" ${settings.shortLabels ? 'checked' : ''}> Short headings in the note (CC, LDV, OB, OJ, U Midline, OH, Tx, TxP, NV, E, BB, U, L)</label>
         <label><input type="checkbox" data-s="includeEmpty" ${settings.includeEmpty ? 'checked' : ''}> Keep empty fields as blank labels (e.g. “Crossbite:”)</label>
@@ -1388,6 +1462,7 @@
       }
       setEl.classList.toggle('show', show);
       root.querySelectorAll('.main').forEach(el => el.classList.toggle('hide', show));
+      if (show) $('.gate').classList.add('hide'); else renderGate();
     }
 
     /* ---- events ---- */
@@ -1404,6 +1479,8 @@
       if (el.dataset.key) return setActive(el.dataset.key);
       const act = el.dataset.act;
       if (act === 'mic') toggleMic();
+      else if (act === 'startnow') openGate(false);
+      else if (act === 'useskipped') openGate(true);
       else if (act === 'copy') doCopy();
       else if (act === 'insert') doInsert();
       else if (act === 'save') doSave();
@@ -1453,7 +1530,7 @@
     return { root, toggleMic, getNote: noteText, selectTemplate };
   }
 
-  global.OrthoDictate = { FIELD_OPTIONS, snapToOptions, mount, normalize, postField, applySegment, preFix, parseNote, AI_PROMPT, routeSegment, compileTemplate, buildNote, DEFAULT_TEMPLATES, parseCustom };
+  global.OrthoDictate = { FIELD_OPTIONS, snapToOptions, mount, normalize, postField, applySegment, preFix, findStart, needsStart, parseNote, AI_PROMPT, routeSegment, compileTemplate, buildNote, DEFAULT_TEMPLATES, parseCustom };
 })(typeof window !== 'undefined' ? window : globalThis);
 
 OrthoDictate.mount(document.getElementById('app'), { mode: 'standalone' });
