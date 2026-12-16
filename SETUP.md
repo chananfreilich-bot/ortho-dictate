@@ -26,6 +26,7 @@ Open `OrthoDictate.html` in Chrome or Edge. Dictate, then click **Copy note** an
 - **If text lands in the wrong field,** say "scratch that" or click the field and fix it.
 - **Commands:** "next", "previous", "scratch that", "clear field", "new line", "period", "comma", "copy note", "insert note", "stop listening".
 - **Teeth:** "upper right two" → UR2. "lower left primary second molar" → LLE. "upper six to six" → U6-6. "upper and lower seven to seven" → U and L 7-7.
+- **Exo:** "exo of upper right three" → exo of UR3. It stays "exo" in the note and is never spelled out.
 - **Wires:** "sixteen by twenty-two NiTi" → .016x.022 NiTi. "oh one four nitinol" → .014 NiTi. "heat activated NiTi eighteen" → .018 HA NiTi.
 - **Elastics:** "class two, quarter inch, three and a half ounce" → Class II, 1/4", 3.5 oz.
 - **Units:** "3 millimeters" → 3mm. "40 percent" → 40%. "6 weeks" → 6 wks. "half cusp" → 1/2 cusp. "phase one" → Ph I.

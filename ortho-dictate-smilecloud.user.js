@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Ortho Dictate for Smilecloud
 // @namespace    ortho-dictate
-// @version      1.19
+// @version      1.20
 // @description  Orthodontic voice dictation with consult/adjustment/bonding/etc. templates; inserts the note into the Smilecloud notes box.
 // @include      /^https?:\/\/([^\/]*\.)?smilecloud[^\/]*\/.*$/
 // @include      /^https?:\/\/([^\/]*\.)?smile-cloud[^\/]*\/.*$/
@@ -23,7 +23,7 @@
   /* aliases: spoken names that jump to this field, def: default text,   */
   /* optional: only printed when filled                                   */
   /* ------------------------------------------------------------------ */
-  const VERSION = '1.19';
+  const VERSION = '1.20';
   const ARCH_GUARD = true; // marks aliases that must not fire when followed by right/left/and
   const NV = { key: 'nv', label: 'Next Visit', short: 'NV', aliases: ['next visit', 'next appointment', { say: 'nv', mid: true }, { say: 'n v', mid: true }] };
   const NOTES = { key: 'notes', label: 'Notes', aliases: ['notes', 'note', 'comments', 'other', 'also note that', 'also notes that', 'also note', 'please note that'], optional: true };
@@ -570,6 +570,7 @@
     [/\bto\s+midline(?=\s+is\b.*\bmandibular\s+midline\b)/gi, 'maxillary midline'],
     [/\bcursed\s+(?=is\s+(?:normal|flat|deep|mild|moderate|severe|reverse))/gi, 'curve of spee '],
     [/\b(?:horizon|elijah)\s+(?=is\s+(?:good|great|excellent|fair|poor|bad|ok|okay)\b)/gi, 'oral hygiene '],
+    [/\b(?:but|no)\s+impact\s+(?:of|the)\s+teeth\b/gi, 'no impacted teeth'],
     [/\bimpact\s+(?:of|the)\s+teeth\b/gi, 'impacted teeth'],
     [/\bno\s+missing\s+(?:teeth\s+)?(?:or|and|nor)\s+(?:no\s+)?impacted\s+teeth\b/gi, 'no missing teeth, no impacted teeth'],
     [/\b(?:has\s+)?(?:an?\s+)?history\s+of\s+(?:red\s+)?TMJ\s+(?=clicking|clinton|popping|pain)/gi, 'TMJ: history of '],
@@ -584,7 +585,13 @@
     [/\btreatment\s+(plan\s+)?(?:would|will)\s+be\s+(?:an?\s+)?/gi, 'treatment $1'],
     [/^\s*plan\s+(?:would|will)\s+be\s+/gi, 'treatment plan '],
     [/\bgingular\b/gi, 'gingival'],
+    [/\b(?:20|twenty)\s+not\s+(?:12|twelve)\s+months?\b/gi, '9 to 12 months'],
+    // "Spark 9 to 12 months": a range right after the treatment is the Time
+    [/\b(spark|aligners|braces|comprehensive(?:\s+treatment)?)\s+(?=(?:\d+|six|nine|twelve|eighteen|twenty(?:[\s-]four)?|thirty(?:[\s-]six)?)\s*(?:to|-)\s*(?:\d+|six|nine|twelve|eighteen|twenty(?:[\s-]four)?|thirty(?:[\s-]six)?)\s+months?\b)/gi, '$1 about '],
     [/\b(?:XL|excel|exo)\s+over\s+meaning\b/gi, 'exo of remaining'], [/\b(?:XL|excel)\s+of\b/gi, 'exo of'],
+    // "exo" is said (and written) on purpose instead of "extraction": never expand it
+    [/\b(?:XL|excel|x\.?\s?o\.?|ex\s+oh?)\s+(?=(?:of|remaining|(?:upper|lower)\s+(?:right|left|[1-8]|four|five)|(?:the\s+)?(?:primary|baby)\s+(?:teeth|tooth))\b)/gi, 'exo '],
+    [/\b(upper|lower)\s+(right|left)\s+sex\b/gi, '$1 $2 six'], [/\ball\s+right\s+sex\b/gi, 'lower right six'], [/\bwith\s+with\b/gi, 'with'],
     [/\bor\s+for\s+all\s+for\b/gi, 'referral for'],
     // field names Chrome mishears
     [/\bover\s+(?:jet|jets|jeff|chef|check|yet|jed|jett|get)\b/gi, 'overjet'],
@@ -888,7 +895,7 @@
     '- Keep every line label exactly as written, in the same order, one label per line ("Label: text"). Keep empty labels empty.',
     '- Fix obvious speech-recognition mistakes and spelling using orthodontic context (e.g. ceph, pano, kuppah, NiTi, Palmer notation such as UR2, URC, LLE, U6-6).',
     '- Turn run-on free text (especially TxP) into short, clear clinical sentences.',
-    '- Use the abbreviations already used in the note (pt, tx, Ph I, Ph II, mm, mo, wks, NV, BB).',
+    '- Use the abbreviations already used in the note (pt, tx, exo, Ph I, Ph II, mm, mo, wks, NV, BB). Never spell out "exo".',
     '- Do NOT add, remove or change any clinical finding, tooth, measurement, appliance, material, time or plan. Do not invent anything.',
     '- If something is unclear, keep the original words and put [?] after them.',
     '- Reply with the note only: no explanations, no markdown, no bullet points.'
