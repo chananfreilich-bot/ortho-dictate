@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Ortho Dictate for Smilecloud
 // @namespace    ortho-dictate
-// @version      1.24
+// @version      1.25
 // @description  Orthodontic voice dictation with consult/adjustment/bonding/etc. templates; inserts the note into the Smilecloud notes box.
 // @include      /^https?:\/\/([^\/]*\.)?smilecloud[^\/]*\/.*$/
 // @include      /^https?:\/\/([^\/]*\.)?smile-cloud[^\/]*\/.*$/
@@ -23,7 +23,7 @@
   /* aliases: spoken names that jump to this field, def: default text,   */
   /* optional: only printed when filled                                   */
   /* ------------------------------------------------------------------ */
-  const VERSION = '1.24';
+  const VERSION = '1.25';
   const ARCH_GUARD = true; // marks aliases that must not fire when followed by right/left/and
   const NV = { key: 'nv', label: 'Next Visit', short: 'NV', aliases: ['next visit', 'next appointment', { say: 'nv', mid: true }, { say: 'n v', mid: true }] };
   const NOTES = { key: 'notes', label: 'Notes', aliases: ['notes', 'note', 'comments', 'other', 'also note that', 'also notes that', 'also note', 'please note that'], optional: true };
@@ -990,6 +990,19 @@
     return { values: out, found };
   }
 
+  /* The whole note edited as text -> value for every field. A deleted line empties its field;
+     text typed above the first label is kept in Notes. */
+  function readEditedNote(tpl, text) {
+    const lines = String(text || '').split('\n');
+    const free = tpl.fields.some(f => !f.label), values = {};
+    let i = 0; const lead = [];
+    if (!free) while (i < lines.length && !parseNote(tpl, lines[i]).found) { if (lines[i].trim()) lead.push(lines[i].trim()); i++; }
+    const got = parseNote(tpl, lines.slice(i).join('\n')).values;
+    tpl.fields.forEach(f => { values[f.key] = got[f.key] || ''; });
+    if (lead.length) { const k = 'notes' in values ? 'notes' : tpl.fields[0].key; values[k] = [values[k]].concat(lead).filter(Boolean).join('\n'); }
+    return values;
+  }
+
   /* ------------------------------------------------------------------ */
   /* PRE-SET CHOICES per field: chips to click + "snap" what was heard    */
   /* onto the standard wording. {} in a chip = where the cursor goes.     */
@@ -1199,7 +1212,9 @@
   .st{flex:1;min-width:0}
   .st .s1{font-weight:600}
   .st .s2{color:#6a7d88;font-style:italic;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-  .body{flex:1;overflow:auto;padding:6px 10px}
+  /* the boxes always keep room to type; the lower part scrolls instead, with the main buttons pinned */
+  .hd,.tabs,.bar,.gate{flex:none}
+  .body{flex:1 1 0;min-height:170px;overflow:auto;padding:6px 10px}
   .f{display:flex;gap:8px;align-items:flex-start;padding:3px 4px;border-radius:8px;border:1px solid transparent}
   .f.on{background:#e8f5f7;border-color:#7fc0cd}
   .f label{flex:none;width:104px;padding-top:6px;font-weight:600;color:#0f5c6e;cursor:pointer;font-size:12px}
@@ -1211,14 +1226,18 @@
   .chip:hover{background:#dff1f5}
   .f textarea{flex:1;resize:none;border:1px solid #d4e0e6;border-radius:6px;padding:5px 7px;font-size:13px;min-height:28px;line-height:1.35;color:#1d2a33;background:#fff}
   .f textarea:focus{outline:2px solid #7fc0cd;border-color:#7fc0cd}
-  .out{border-top:1px solid #e3ebef;padding:8px 10px;background:#f5f9fb}
+  .out{flex:0 1 auto;min-height:60px;max-height:50%;overflow:auto;border-top:1px solid #e3ebef;padding:8px 10px;background:#f5f9fb}
+  .out>.btns:not(.ai){position:sticky;bottom:-8px;background:#f5f9fb;padding:4px 0;z-index:1}
   .out pre{margin:0 0 8px;max-height:150px;overflow:auto;background:#fff;border:1px solid #d4e0e6;border-radius:6px;padding:7px;white-space:pre-wrap;font-family:ui-monospace,Consolas,monospace;font-size:12px;color:#1d2a33}
   .btns{display:flex;flex-wrap:wrap;gap:6px}
   .btns.ai{margin-top:6px}
   .btns.ai button{border-color:#7a5bb5;color:#5b3f96}
   .f.chk{box-shadow:inset 4px 0 0 #e0a020}
-  .checks{margin:6px 0;padding:6px 8px;border:1px solid #e0b040;background:#fff7dd;color:#5c4300;border-radius:6px;font-size:12px}
+  .checks{margin:6px 0;padding:6px 8px;border:1px solid #e0b040;background:#fff7dd;color:#5c4300;border-radius:6px;font-size:12px;max-height:66px;overflow:auto}
   .checks button{border:0;background:none;color:#5c4300;text-decoration:underline;cursor:pointer;padding:0 2px;font:inherit}
+  .edhint{font-size:11px;color:#5b7480;margin:0 0 3px}
+  .note{cursor:text}
+  .note:focus{outline:2px solid #0f5c6e}
   .gate{margin:6px 10px;padding:8px;border:1px solid #e0b040;background:#fff7dd;color:#5c4300;border-radius:6px;font-size:12px}
   .paste{margin-top:8px}
   .paste textarea{width:100%;min-height:120px;border:1px solid #b9a6dd;border-radius:6px;padding:6px;font-family:ui-monospace,Consolas,monospace;font-size:12px}
@@ -1281,7 +1300,8 @@
       <div class="body main"></div>
       <div class="out main">
         <div class="checks hide"></div>
-        <pre class="note"></pre>
+        <div class="edhint">✏ You can edit the note here or in the boxes above</div>
+        <pre class="note" contenteditable="plaintext-only" spellcheck="false" role="textbox" aria-multiline="true" aria-label="Note"></pre>
         <div class="btns">
           ${mode === 'userscript' ? '<button class="pri" data-act="insert" title="Alt+I">⤵ Insert into Smilecloud</button>' : ''}
           <button class="${mode === 'userscript' ? '' : 'pri'}" data-act="copy" title="Alt+C">📋 Copy note</button>
@@ -1655,7 +1675,17 @@
       else if (act === 'loadtpl') { settings.templatesJSON = JSON.stringify(DEFAULT_TEMPLATES, null, 1); saveSettings(settings); renderSettings(); }
       else if (act === 'resettpl') { settings.templatesJSON = ''; saveSettings(settings); renderSettings(); }
     });
-    root.addEventListener('focusin', e => { const k = e.target.dataset && e.target.dataset.key; if (k && e.target.tagName === 'TEXTAREA') setActive(k); });
+    const focusField = el => { const k = el && el.dataset && el.dataset.key; if (k && el.tagName === 'TEXTAREA') setActive(k); };
+    root.addEventListener('focusin', e => focusField(e.target));
+    /* typing straight into the finished note updates the boxes above */
+    let noteEdited = false;
+    noteEl.addEventListener('input', () => {
+      if (!noteEdited) { state.history.push({ values: Object.assign({}, state.values), active: state.active }); noteEdited = true; }
+      state.values = readEditedNote(state.tpl, noteEl.textContent);
+      bodyEl.querySelectorAll('textarea[data-key]').forEach(ta => { ta.value = state.values[ta.dataset.key] || ''; autosize(ta); });
+      renderChecks();
+    });
+    noteEl.addEventListener('blur', () => { if (noteEdited) { noteEdited = false; renderNote(); } });
     root.addEventListener('input', e => {
       const t = e.target;
       if (t.tagName === 'TEXTAREA' && t.dataset.key) { state.values[t.dataset.key] = t.value; autosize(t); renderNote(); }
@@ -1686,10 +1716,10 @@
     }, true);
 
     selectTemplate(templates[0].id);
-    return { root, toggleMic, getNote: noteText, selectTemplate };
+    return { root, focusField, toggleMic, getNote: noteText, selectTemplate };
   }
 
-  global.OrthoDictate = { FIELD_OPTIONS, snapToOptions, mount, normalize, postField, applySegment, preFix, oddWords, checkNote, findStart, needsStart, parseNote, AI_PROMPT, routeSegment, compileTemplate, buildNote, DEFAULT_TEMPLATES, parseCustom };
+  global.OrthoDictate = { FIELD_OPTIONS, snapToOptions, mount, normalize, postField, applySegment, preFix, oddWords, checkNote, findStart, needsStart, parseNote, readEditedNote, AI_PROMPT, routeSegment, compileTemplate, buildNote, DEFAULT_TEMPLATES, parseCustom };
 })(typeof window !== 'undefined' ? window : globalThis);
 (function () {
   'use strict';
@@ -1700,8 +1730,8 @@
 
   const host = document.createElement('div');
   host.id = 'ortho-dictate-host';
-  Object.assign(host.style, { position: 'fixed', right: '16px', bottom: '16px', width: '430px', height: '640px',
-    maxHeight: 'calc(100vh - 32px)', zIndex: 2147483646 });
+  Object.assign(host.style, { position: 'fixed', right: '16px', bottom: '16px', width: '430px', height: '820px',
+    maxHeight: 'calc(100vh - 32px)', zIndex: 2147483646, pointerEvents: 'auto' });
   const launcher = document.createElement('button');
   launcher.textContent = '🦷 Dictate';
   Object.assign(launcher.style, { position: 'fixed', right: '16px', bottom: '16px', zIndex: 2147483646, display: 'none',
@@ -1752,6 +1782,15 @@
   }
 
   const app = window.OrthoDictate.mount(host, { mode: 'userscript', insert, onMinimize: () => show(false) });
+
+  // Typing and clicks inside the panel stay inside it. Otherwise page shortcuts can swallow letters, and an
+  // open pop-up can pull the cursor back. (mousemove/mouseup are left alone: dragging needs them.)
+  ['keydown', 'keypress', 'keyup', 'beforeinput', 'input', 'paste', 'copy', 'cut', 'pointerdown', 'mousedown', 'touchstart', 'click', 'focusin']
+    .forEach(t => host.addEventListener(t, e => e.stopPropagation()));
+  window.addEventListener('focusin', e => {
+    const p = e.composedPath ? e.composedPath() : [];
+    if (p.includes(host)) { e.stopImmediatePropagation(); app.focusField(p[0]); }
+  }, true);
 
   // drag by header
   const hd = app.root.querySelector('[data-drag]');

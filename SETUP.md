@@ -53,7 +53,7 @@ Your ⚙ settings and custom words stay on the computer where you set them. Send
 - The check never changes or removes anything, and nothing from it is printed in the note.
 
 ## When a note comes out wrong
-1. Correct the note **in the panel**, before starting a new one.
+1. Correct the note **in the panel**, before starting a new one. Type in the boxes or straight into the finished note at the bottom; each updates the other.
 2. Click **📝 Copy transcript**. It copies exactly what Chrome heard, plus the corrected note.
 3. Paste it to Claude and ask for a fix. **Take out patient and colleague names first.**
 
