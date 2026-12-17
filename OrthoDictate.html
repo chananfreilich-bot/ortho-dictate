@@ -15,7 +15,7 @@
   /* aliases: spoken names that jump to this field, def: default text,   */
   /* optional: only printed when filled                                   */
   /* ------------------------------------------------------------------ */
-  const VERSION = '1.21';
+  const VERSION = '1.22';
   const ARCH_GUARD = true; // marks aliases that must not fire when followed by right/left/and
   const NV = { key: 'nv', label: 'Next Visit', short: 'NV', aliases: ['next visit', 'next appointment', { say: 'nv', mid: true }, { say: 'n v', mid: true }] };
   const NOTES = { key: 'notes', label: 'Notes', aliases: ['notes', 'note', 'comments', 'other', 'also note that', 'also notes that', 'also note', 'please note that'], optional: true };
@@ -54,6 +54,7 @@
         { key: 'tx', label: 'Treatment', short: 'Tx', aliases: ['treatment', 'tx', 't x', 'treatment type'] },
         { key: 'txp', label: 'Treatment Plan', short: 'TxP', aliases: ['treatment plan', { say: 'txp', mid: true }, 't x p', 'tx plan', 'plan', 'treatment options', 'options'] },
         { key: 'time', label: 'Time', aliases: ['time', 'treatment time', 'estimated time', 'tx time'] },
+        { key: 'price', label: 'Price', optional: true, aliases: ['price', 'total price'] },
         { key: 'ext', label: 'Extractions', optional: true, aliases: ['extractions', 'extraction', 'extract', { say: 'no extractions', put: 'None' }, { say: 'non extraction', put: 'None' }, { say: 'non-extraction', put: 'None' }] },
         { key: 'ref', label: 'Other Referrals', optional: true, aliases: ['other referrals', 'other referral', 'referrals', 'referral', 'refer to', 'refer for', 'referred to', 'referred for'] },
         NV, NOTES
@@ -119,7 +120,7 @@
 
   // consult order (Dr. Freilich's exam sequence)
   const CONSULT_ORDER = ['cc', 'ldv', 'dentist', 'skel', 'trans', 'div', 'dentition', 'angle', 'canine', 'xb', 'ob', 'oj', 'max', 'mand',
-    'umid', 'lmid', 'cos', 'missing', 'impacted', 'oh', 'habits', 'tmj', 'sleep', 'tx', 'txp', 'time', 'ext', 'ref', 'nv', 'notes'];
+    'umid', 'lmid', 'cos', 'missing', 'impacted', 'oh', 'habits', 'tmj', 'sleep', 'tx', 'txp', 'time', 'price', 'ext', 'ref', 'nv', 'notes'];
   DEFAULT_TEMPLATES[0].fields.sort((a, b) => CONSULT_ORDER.indexOf(a.key) - CONSULT_ORDER.indexOf(b.key));
 
   /* ------------------------------------------------------------------ */
@@ -195,7 +196,8 @@
     [/\bpatient\b/gi, 'pt'], [/\bpatients\b/gi, 'pts'],
     [/\bend[- ]on\b/gi, 'end on'],
     [/\bbite[- ]?(?:turbos?|ramps?)\b/gi, 'BTs'], [/\bbonding\s+(?=BTs\b)/gi, 'bond '],
-    [/\bspark\b/gi, 'Spark'], [/\bpanorex\b/gi, 'pano'],
+    [/\bspark\b/gi, 'Spark'], [/\bSpark advanced?\b/gi, 'Spark Advanced'], [/\bb[iy]te[\s-]?s[iy]nc\b/gi, 'BiteSync'], [/\bb\.?t\.?s\b/gi, 'BTs'],
+    [/\b(\d{1,3}),(\d{3})(?=\s*(?:(?:new\s+)?(?:israeli\s+)?she[kq]els?|nis)\b)/gi, '$1$2'], [/\b(?:(?:new\s+)?(?:israeli\s+)?she[kq]els?|nis)\b/gi, 'NIS'], [/\bpanorex\b/gi, 'pano'],
     // classes
     [/\bclass\s*(1|i|one|won)\b/gi, 'Class I'], [/\bclass\s*(2|ii|two|to|too)\b/gi, 'Class II'], [/\bclass\s*(3|iii|three)\b/gi, 'Class III'],
     [/\b(division|div\.?)\s*(1|one)\b/gi, 'div 1'], [/\b(division|div\.?)\s*(2|two|to)\b/gi, 'div 2'],
@@ -220,7 +222,7 @@
       .replace(/\b(open paren(?:thesis)?|open bracket)\b/gi, '(')
       .replace(/\b(close paren(?:thesis)?|close bracket)\b/gi, ')')
       .replace(/\b(dash|hyphen)\b/gi, '-')
-      .replace(/\bplus\b/gi, '+')
+      .replace(/\bplus\b(?=\s*\d)/gi, '+')
       .replace(/\bnumber\s+(?=\d)/gi, '#');
 
     // misheard quadrants: "upright to" = upper right 2, "up left", "lower write", "upper lift"
@@ -291,7 +293,7 @@
     s = s.replace(new RegExp('\\b(upper|lower|maxillary|mandibular|u|l)[\\s-]*(right|left|r|l)(?:\\u0027?s)?[\\s-]*(?:(?:number|#)\\s*)?([1-8]|[a-e]|to|too|for|fore|ate|won|sea|see|cee|ease|ee|eee|dee|bee)\\b(?![\\w/])', 'gi'),
       (m, a, sd, t) => archLetter(a) + sideLetter(sd) + (MISHEARD_TOOTH[t.toLowerCase()] || t.toUpperCase()));
     // "URC and E" -> "URC/E"
-    s = s.replace(/\b([UL][RL])([A-E])\s*(?:and|&|n)\s*([A-E])\b(?![\w'])/g, '$1$2/$3');
+    s = s.replace(/\b([UL][RL])([A-E])\s*(?:and|&|n)\s*([A-Eb-e])\b(?![\w'])/g, (m, q, a, b) => q + a + '/' + b.toUpperCase());
     // common mishearings of the spoken letters
     s = s.replace(/\byou\s*are\s*([1-8])\b/gi, 'UR$1').replace(/\byou\s*(?:l|el|ell)\s*([1-8])\b/gi, 'UL$1')
       .replace(/\bel+\s*(?:are|r)\s*([1-8])\b/gi, 'LR$1').replace(/\bel+\s*el+\s*([1-8])\b/gi, 'LL$1');
@@ -299,8 +301,8 @@
     s = s.replace(/\b([ul])([rl])([1-8a-e])\b/gi, (m, a, b, c) => (a + b + c).toUpperCase());
 
     // Arch ranges: "upper and lower 6 to 6" -> "U and L 6-6", "upper 6 to 6" -> "U6-6"
-    s = s.replace(/\b(?:upper|u)\s*(?:and|&)\s*(?:lower|l)\s*([1-8])\s*(?:to|through|thru|-)\s*([1-8])\b/gi, 'U and L $1-$2');
-    s = s.replace(/(?<!\band\s)\b(upper|lower|u|l)\s*([1-8])\s*(?:to|through|thru|-)\s*([1-8])\b/gi, (m, a, x, y) => archLetter(a) + x + '-' + y);
+    s = s.replace(/\b(?:upper|u)\s*(?:and|&)\s*(?:lower|l)\s*([1-8])\s*(?:to|through|thru|-)\s*([1-8])\b/gi, 'U/L $1-$2');
+    s = s.replace(/(?<!\band\s|\/)\b(upper|lower|u|l)\s*([1-8])\s*(?:to|through|thru|-)\s*([1-8])\b/gi, (m, a, x, y) => archLetter(a) + x + '-' + y);
 
     // Wires
     s = s.replace(/\bpoint\s*(?=\d)/gi, '.');
@@ -347,12 +349,21 @@
     return s;
   }
 
+  // a plain list of teeth ("URC/E ULC and LEs") gets commas; a sentence is left alone
+  function teethList(r) {
+    if (r.replace(/\b(?:[UL][RL]?[A-E1-8](?:\/[A-E])?s?|[UL]?C-Es|[UL]D-Es|and)\b|[,\s]/g, '')) return r.replace(/\b((?:[UL][RL][A-E1-8](?:\/[A-E])?|[UL][A-E1-8]s|[UL][CD]-Es|Es))\s+(?=(?:[UL][RL][A-E1-8]|[UL][A-E1-8]s|[UL][CD]-Es)\b)/g, '$1, ');
+    return r.replace(/,?\s+(?:and\s+)?(?=(?:[UL][RL][A-E1-8]|[UL][A-E]s|[UL][CD]-Es)\b)/g, ', ');
+  }
+
   /* field-specific cleanup after normalizing, e.g. "skeletal class one" -> "I" */
   function postField(field, text) {
     if (field && field.key === 'dentition') {
       const m = text.match(/^(early mixed|late mixed|mixed|permanent|primary|adult)(?:\s+dentition)?\b[\s,:;-]*(?:(?:primary teeth|primaries)\b\s*(?:are|is|:)?[\s,:]*(?=\S))?(.*)$/i);
       if (m) text = m[1].charAt(0).toUpperCase() + m[1].slice(1).toLowerCase() + (m[2] ? (m[2].startsWith('(') ? ' ' + m[2] : ' (' + m[2].replace(/[,;.]\s*$/, '') + ')') : '');
     }
+    if (field && field.key === 'impacted') text = text.replace(/^(?:possibl[ey]|possibility\s+of)\b/i, 'Poss');
+    if (field && field.key === 'dentition') text = text.replace(/\(([^()]*)\)$/, (m, r) => '(' + teethList(r) + ')');
+    if (field && field.roman) text = text.replace(/^((?:slight(?:ly)?|end[- ]on|(?:full|half)\s+step)\s+)(?:Class\s+)?([123])\b/i, (m, p, n) => p + 'Class ' + ['I', 'II', 'III'][n - 1]);
     if (field && field.roman) text = text.replace(/^(?:Class\s+)?([123])\b/i, (m, n) => ['I', 'II', 'III'][n - 1]);
     if (field && field.roman) text = text.replace(/^Class\s+(I{1,3})\b/, '$1');
     if (field && field.key === 'div') text = text.replace(/^(normal|normo|average|WNL)\b/i, 'Normodivergent').replace(/^(hyper|high angle)\b/i, 'Hyperdivergent').replace(/^(hypo|low angle)\b/i, 'Hypodivergent');
@@ -577,9 +588,15 @@
     [/\btreatment\s+(plan\s+)?(?:would|will)\s+be\s+(?:an?\s+)?/gi, 'treatment $1'],
     [/^\s*plan\s+(?:would|will)\s+be\s+/gi, 'treatment plan '],
     [/\bgingular\b/gi, 'gingival'],
-    [/\b(?:20|twenty)\s+not\s+(?:12|twelve)\s+months?\b/gi, '9 to 12 months'],
+    // "Spark 20, nine to twelve months" heard as "Spark 20 not 12 months" (Spark 20 is the product)
+    [/\bspark\s+(10|20|35|ten|twenty|thirty[\s-]five)\s+not\s+(?:12|twelve)\s+months?\b/gi, 'spark $1 9 to 12 months'],
+    // a different class on each side: "left side class 1, right side class 2"
+    [/\b((?:angle|molar|canine)(?:\s+class)?)\s+(?:is\s+)?(?:on\s+)?(?:the\s+)?(left|right)\s+side\s+(?:is\s+)?((?:slight(?:ly)?\s+|end[\s-]on\s+|(?:full|half)[\s-]+step\s+)?)(?:class\s+)?([123]|one|two|three|I{1,3})\s*,?\s+(?:and\s+)?(?:on\s+)?(?:the\s+)?(left|right)\s+side\s+(?:is\s+)?((?:slight(?:ly)?\s+|end[\s-]on\s+|(?:full|half)[\s-]+step\s+)?)(?:class\s+)?([123]|one|two|three|I{1,3})\b/gi,
+      '$1 $3class $4 on the $2 $6class $7 on the $5'],
+    // "angle class left side slight class 3" -> class first, then the side
+    [/\b((?:angle|molar|canine)(?:\s+class)?)\s+(?:is\s+)?(?:on\s+)?(?:the\s+)?(left|right)\s+side\s+(?:is\s+)?((?:slight(?:ly)?\s+|end[\s-]on\s+|(?:full|half)[\s-]+step\s+)?(?:class\s+)?(?:[123]|one|two|three|I{1,3})\b)(?!\s*,?\s*(?:and\s+)?(?:on\s+)?(?:the\s+)?(?:left|right|both))/gi, '$1 $3 on the $2 side'],
     // "Spark 9 to 12 months": a range right after the treatment is the Time
-    [/\b(spark|aligners|braces|comprehensive(?:\s+treatment)?)\s+(?=(?:\d+|six|nine|twelve|eighteen|twenty(?:[\s-]four)?|thirty(?:[\s-]six)?)\s*(?:to|-)\s*(?:\d+|six|nine|twelve|eighteen|twenty(?:[\s-]four)?|thirty(?:[\s-]six)?)\s+months?\b)/gi, '$1 about '],
+    [/\b(spark(?:\s+(?:10|20|35|ten|twenty|thirty[\s-]five))?|aligners|braces|comprehensive(?:\s+treatment)?)\s+(?=(?:\d+|six|nine|twelve|eighteen|twenty(?:[\s-]four)?|thirty(?:[\s-]six)?)\s*(?:to|-)\s*(?:\d+|six|nine|twelve|eighteen|twenty(?:[\s-]four)?|thirty(?:[\s-]six)?)\s+months?\b)/gi, '$1 about '],
     [/\b(?:XL|excel|exo)\s+over\s+meaning\b/gi, 'exo of remaining'], [/\b(?:XL|excel)\s+of\b/gi, 'exo of'],
     // "exo" is said (and written) on purpose instead of "extraction": never expand it
     [/\b(?:XL|excel|x\.?\s?o\.?|ex\s+oh?)\s+(?=(?:of|remaining|(?:upper|lower)\s+(?:right|left|[1-8]|four|five)|(?:the\s+)?(?:primary|baby)\s+(?:teeth|tooth))\b)/gi, 'exo '],
@@ -651,7 +668,7 @@
     [/\bchildren'?s?\s+plan\b/gi, 'treatment plan'],
     [/\b(?:that\s+)?the\s+plan\s+(?:would|will|should)\s+be\b/gi, 'treatment plan'],
     // "treatment plan to be comprehensive" is the Treatment (type) field
-    [/\btreatment\s+plan\s+(?:(?:to|will|would|should)\s+be|is)?\s*(?=(?:comprehensive|limited|interceptive|phase|ph\b|spark|space maint))/gi, 'treatment '],
+    [/\btreatment\s+plan\s+(?:(?:to|will|would|should)\s+be|is)?\s*(?=(?:comprehensive|limited|interceptive|phase|ph\b|space maint))/gi, 'treatment '],
     [/\b(?:paria|pareo|pario)\b/gi, 'perio'],
     // "mild maxillary / mild mandibular" heard as "Mad Max" / "madman"
     [/\b(?:mad|mud|mild)\s+max(?:illary)?\b(?:[\s,]+maxillary\b)?/gi, 'mild maxillary'],
@@ -695,11 +712,12 @@
     { key: 'dentition', re: /\b(early mixed|late mixed|permanent|mixed|primary|adult)\s+dentition\b/gi,
       val: (m, rest) => {
         let r = rest.replace(/^[,:;\s]*(?:(?:pt|patient)\s+)?(?:is|has|with)?[,:\s]*/i, '').replace(/^(?:primary teeth|primaries)\b\s*(?:are|is|:)?[,:\s]*(?=\S)/i, '').replace(/[,;]\s*$/, '');
-        // a plain list of teeth ("URC/E ULC and LEs") gets commas; a sentence is left alone
-        if (!r.replace(/\b(?:[UL][RL]?[A-E1-8](?:\/[A-E])?s?|[UL]?C-Es|and)\b|[,\s]/g, '')) r = r.replace(/,?\s+(?:and\s+)?(?=(?:[UL][RL][A-E1-8]|[UL][A-E]s|[UL]C-Es)\b)/g, ', ');
+        r = teethList(r);
         return cap(m[1].toLowerCase()) + (r ? ' (' + r + ')' : '');
       } },
-    { key: '@class', re: /\b(?:(?:slight(?:ly)?|mild)\s+)?(?:(?:end[- ]on|(?:1\/2|1\/4|3\/4|full)\s+cusp|(?:full|half)\s+(?:a\s+)?step)\s+)?Class\s+I{1,3}\b(?:\s+div\s+[12])?(?!\s+elastics)/g },
+    { key: 'dentition', only: ['skel', 'trans', 'div'], re: /\b(early mixed|late mixed|permanent|mixed)\b(?!\s+(?:dentition|retainer))/gi,
+      val: (m, rest) => cap(m[1].toLowerCase()) + (rest ? ' (' + teethList(rest) + ')' : '') },
+    { key: '@class', re: /\b(?:(?:slight(?:ly)?|mild)\s+)?(?:(?:end[- ]on|(?:1\/2|1\/4|3\/4|full)\s+cusp|(?:full|half)\s+(?:a\s+)?step)\s+)?Class\s+I{1,3}\b(?:\s+div\s+[12])?(?!\s+elastics)/gi },
     { key: '@midlines', re: /\b(?:(?:both|the|both the)\s+)?midlines\s+(?:are\s+)?(on|centered|coincident)\b/gi },
     { key: 'max', re: /\b(?:(mild(?:ly)?|slight(?:ly)?|moderate(?:ly)?|severe(?:ly)?|minimal)\s+)?(?:maxillary|upper)\s+(spacing|crowding|crowded|spaced)\b/gi,
       val: (m, rest) => [m[1], m[2]].filter(Boolean).join(' ') + (rest ? ' ' + rest : '') },
@@ -710,15 +728,15 @@
   ];
 
   // values that end a short field; anything after them goes to the next field
-  const CLASS_GRAMMAR = /^((?:(?:slight(?:ly)?|mild)\s+)?(?:(?:(?:1\/2|1\/4|3\/4|full)\s+cusp|end[- ]on|(?:full|half)\s+(?:a\s+)?step)\s+)?(?:Class\s+)?(?:I{1,3}|end[- ]on)(?:\s+div\s+[12])?(?:\s*,?\s*(?:and\s+)?(?:bilaterally|bilateral(?!\s+(?:posterior|crossbites?)\b)|on\s+(?:the\s+)?(?:right|left|R|L)(?:\s+side)?|(?:on\s+)?both\s+sides(?!\s+(?:posterior|anterior|crossbites?)\b)|(?:on\s+the\s+)?(?:right|left)\s+side|(?:1\/2|1\/4|3\/4|full)\s+cusp(?:\s+Class\s+I{1,3})?|Class\s+I{1,3}(?:\s+div\s+[12])?\s+on\s+the\s+(?:right|left)))*)(?=\s|$|[,.;])[\s,.;]*(.*)$/i;
-  const TX_GRAMMAR = /^((?:(?:extended|limited|comprehensive|full|interceptive|early)\s+)?(?:Ph\s+II?(?:\s+(?:and|&|\+)\s+Ph\s+II)?|comprehensive tx|limited tx|comprehensive|limited|recall|observation|observe|space maintenance|space maintainer|Phase I treatment|Comprehensive treatment|Spark(?:\s+aligners)?|habit appliance|retreat(?:ment)?(?:\s+or\s+retention)?|retention|retainers only|no tx|none|monitor)(?:\s+tx)?)\b[\s,.;]*(.*)$/i;
+  const CLASS_GRAMMAR = /^((?:(?:slight(?:ly)?|mild)\s+)?(?:(?:(?:1\/2|1\/4|3\/4|full)\s+cusp|end[- ]on|(?:full|half)\s+(?:a\s+)?step)\s+)?(?:Class\s+)?(?:I{1,3}|end[- ]on)(?:\s+div\s+[12])?(?:\s*,?\s*(?:and\s+)?(?:bilaterally|bilateral(?!\s+(?:posterior|crossbites?)\b)|on\s+(?:the\s+)?(?:right|left|R|L)(?:\s+side)?|(?:on\s+)?both\s+sides(?!\s+(?:posterior|anterior|crossbites?)\b)|(?:on\s+the\s+)?(?:right|left)\s+side|(?:1\/2|1\/4|3\/4|full)\s+cusp(?:\s+Class\s+I{1,3})?|(?:(?:slight(?:ly)?|end[- ]on|(?:full|half)\s+step)\s+)?Class\s+I{1,3}(?:\s+div\s+[12])?\s+(?:on\s+)?(?:the\s+)?(?:right|left)(?:\s+side)?))*)(?=\s|$|[,.;])[\s,.;]*(.*)$/i;
+  const TX_GRAMMAR = /^((?:(?:extended|limited|comprehensive|full|interceptive|early)\s+)?(?:Ph\s+II?(?:\s+(?:and|&|\+)\s+Ph\s+II)?|comprehensive tx|limited tx|comprehensive|limited|recall|observation|observe|\d+\s*mo\s+recall|transfer|space maintenance|space maintainer|Phase I treatment|Comprehensive treatment|Spark(?:\s+aligners)?|habit appliance|retreat(?:ment)?(?:\s+or\s+retention)?|retention|retainers only|no tx|none|monitor)(?:\s+tx)?)\b[\s,.;]*(.*)$/i;
   const DURATION = /[,;]?\s*(?:(?:we(?:'re|\s+are)\s+)?looking\s+at\s+(?:about\s+|approximately\s+|around\s+|roughly\s+)?(?:the\s+)?|(?:and\s+)?(?:all\s+)?(?:the\s+)?(?:whole\s+|entire\s+|total\s+|overall\s+)?(?:tx|txs|treatments?|it|this)\s+(?:will\s+|should\s+|would\s+)?(?:probably\s+)?(?:take|takes|last|lasts)\s+(?:about\s+|approximately\s+|around\s+|roughly\s+)?|(?:for\s+)?(?:about|approximately|approx\.?|around|roughly)\s+)(\d+(?:\s*(?:-|to)\s*\d+)?\s*(?:mo|yrs?))\b/gi;
 
   function cleanPiece(t) {
     if (/^\s*(?:the|a|an|and|but|or|of|so|um+|uh+|is|are|was)\s*[,.]?\s*$/i.test(t || '')) return '';
     t = (t || '').replace(/^(?:[\s,;:]|\.(?!\d))+/, '').replace(/^(?:and|or|so|um+|uh+)\b[\s,]*/i, '');
     let prev;
-    do { prev = t; t = t.replace(/[\s,;:]+$/, '').replace(/\s+(?:and|but|or|of|the|a|an|um+|uh+|so|with|is|are)$/i, ''); } while (t !== prev);
+    do { prev = t; t = t.replace(/[\s,;:]+$/, '').replace(/\s+(?:(?:pt\s+)?has|and|but|or|of|the|a|an|um+|uh+|so|with|is|are)$/i, ''); } while (t !== prev);
     return t.trim();
   }
   const PROSE = ['cc', 'txp', 'notes', 'next', 'instr'];
@@ -763,7 +781,10 @@
       if (f.roman && empty(key) && depth < 6) {
         const g = text.match(CLASS_GRAMMAR);
         if (g && g[2]) {
-          text = g[1]; rest = g[2]; restKey = keys[keys.indexOf(key) + 1];
+          text = g[1]; rest = g[2];
+          const cs = key === 'skel' && rest.match(/^\(?(?:(?:but|and|is|we're|we are)\s+)*((?:still\s+)?(?:needs?|waiting|pending|awaiting)\s+(?:\w+\s+){0,2}ceph)\b\)?[\s,.;]*(.*)$/i);
+          if (cs) { text += ' (' + cs[1].toLowerCase() + ')'; rest = cs[2]; }
+          restKey = keys[keys.indexOf(key) + 1];
           if (key === 'canine' && has('ob')) restKey = /^(?:none|no\b|anterior|posterior|bilateral|right posterior|left posterior|partial|(?:on\s+)?both\s+sides\s+posterior)/i.test(rest) && has('xb') ? 'xb' : 'ob';
         }
       }
@@ -776,7 +797,10 @@
       }
       if (key === 'tx' && has('txp')) {
         const g = text.match(TX_GRAMMAR);
-        if (g) { text = g[1]; if (g[2]) { rest = g[2]; restKey = 'txp'; } }
+        if (g) {
+          text = g[1];
+          if (g[2]) { rest = (/^Spark$/i.test(text) && /^(?:\d+\b|Advanced|with BiteSync|BiteSync|Ph\s)/i.test(g[2]) ? 'Spark ' : '') + g[2]; restKey = 'txp'; }
+        }
         else if (empty('tx') && text.split(/\s+/).length > 5) { restKey = 'txp'; rest = text; text = ''; }
       }
       if (text) {
@@ -816,6 +840,18 @@
       for (let i = kept.length - 1; i >= 0; i--) {
         const prevKey = i > 0 ? kept[i - 1].a.key : st.active;
         if (kept[i].a.key[0] !== '@' && kept[i].a.key === prevKey) kept.splice(i, 1);
+      }
+      // "Class II on the left, Class I on the right" is one answer, not two fields
+      const sideOf = t => { const m = t.match(/\b(right|left)\b/i); return m ? m[1].toLowerCase() : ''; };
+      for (let i = kept.length - 1; i > 0; i--) {
+        if (kept[i].a.key !== '@class' || kept[i - 1].a.key !== '@class') continue;
+        const a = sideOf(text.slice(kept[i - 1].idx, kept[i].idx)), b = sideOf(text.slice(kept[i].idx, i + 1 < kept.length ? kept[i + 1].idx : text.length));
+        if (a && b && a !== b) kept.splice(i, 1);
+      }
+      // same, when the field name took the first "class": "angle class" + "2 on the left and Class I on the right"
+      if (kept.length && kept[0].a.key === '@class' && ['angle', 'canine'].includes(st.active) && empty(st.active)) {
+        const lead = text.slice(0, kept[0].idx), a = sideOf(lead), b = sideOf(text.slice(kept[0].idx, kept.length > 1 ? kept[1].idx : text.length));
+        if (/^\s*(?:(?:slight(?:ly)?|end[- ]on|(?:full|half)\s+step)\s+)?(?:[123]|I{1,3})\b/i.test(lead) && a && b && a !== b) kept.shift();
       }
       if (!kept.length) return place(st.active, text);
       if (kept[0].idx > 0) place(st.active, text.slice(0, kept[0].idx));
@@ -886,6 +922,8 @@
     'Rules:',
     '- Keep every line label exactly as written, in the same order, one label per line ("Label: text"). Keep empty labels empty.',
     '- Fix obvious speech-recognition mistakes and spelling using orthodontic context (e.g. ceph, pano, kuppah, NiTi, Palmer notation such as UR2, URC, LLE, U6-6).',
+    '- Exam lines hold a short standard answer, e.g. Skeletal Class: II (waiting on ceph); Dentition: Mixed (URC/E, ULC); Angle Class: End-on Class II, left side; Overbite: Moderate; Maxillary: Mild crowding; Upper Midline: Off to right 1mm; Missing Teeth: None. A remark may follow after a comma.',
+    '- "Spark 10", "Spark 20", "Spark 35" and "BiteSync" are product names: keep the number.',
     '- Turn run-on free text (especially TxP) into short, clear clinical sentences.',
     '- Use the abbreviations already used in the note (pt, tx, exo, Ph I, Ph II, mm, mo, wks, NV, BB). Never spell out "exo".',
     '- Do NOT add, remove or change any clinical finding, tooth, measurement, appliance, material, time or plan. Do not invent anything.',
@@ -934,7 +972,7 @@
   const CLASS_OPT = {
     chips: ['Class I', 'End-on Class II', 'Full step Class II', 'End-on Class III', 'Full step Class III', '+right side', '+left side', '+both sides'],
     chipVal: { 'Class I': 'I' },
-    snap: [[/\s+and\s*,/gi, ','], [/\b(?:half|1\/2)\s+(?:a\s+)?(?:step|cusp)\b|\bend[- ]on\b/gi, 'End-on'], [/\bfull\s+(?:step|cusp|class)\b/gi, 'Full step']].concat(SIDE_FIX)
+    snap: [[/\s+and\s*,/gi, ','], [/\bside\s+(?=(?:Class|End-on|Full step|Slight)\b)/gi, 'side, '], [/\b(?:half|1\/2)\s+(?:a\s+)?(?:step|cusp)\b|\bend[- ]on\b/gi, 'End-on'], [/\bfull\s+(?:step|cusp|class)\b/gi, 'Full step']].concat(SIDE_FIX)
       .concat([[/^,\s*/, ''], [/\b(End-on|Full step)\s+(I{1,3})\b/g, '$1 Class $2'], [/^(?:Class\s+)?(I{1,3})\s*,\s*(right|left|both)/, '$1, $2']])
   };
   const ARCH_OPT = {
@@ -1006,7 +1044,7 @@
         [/\b(?:always|constantly|very|often)\s+tired\b|\btired all the time\b|\bconstant(?:ly)?\s+tired(?:ness)?\b|\bfatigue\b/gi, 'constant tiredness']] },
     tx: { chips: ['Comprehensive treatment', 'Phase I treatment', 'Spark', 'Habit appliance', 'Space maintenance'],
       snap: [[/^comprehensive(?:\s+(?:tx|treatment))?\b/i, 'Comprehensive treatment'], [/^(?:Ph\s+I|phase\s+(?:1|one|I))(?:\s+(?:tx|treatment))?(?!I)\b/i, 'Phase I treatment'],
-        [/^spark(?:\s+aligners)?\b/i, 'Spark'], [/^habit\s+appliance\b/i, 'Habit appliance'], [/^space\s+(?:maintenance|maintainer)\b/i, 'Space maintenance']] },
+        [/^spark(?:\s+aligners)?\b/i, 'Spark'], [/^transfer(?:\s+(?:tx|treatment))?\b/i, 'Transfer treatment'], [/^(\d+)\s*mo\s+recall\b/i, '$1 month recall'], [/^habit\s+appliance\b/i, 'Habit appliance'], [/^space\s+(?:maintenance|maintainer)\b/i, 'Space maintenance']] },
     txp: { multi: true, chips: ['Braces', 'Spark', 'RPE', 'LLHA', 'MARA', 'Bite plate', 'Class II elastics', 'Class III elastics', 'CS Spring', 'Nance', 'Thumb crib', 'Bluegrass', 'E-arch', 'Occlusal guard', 'Bonded retainer ({})'],
       snap: [[/\bm\.?\s?a\.?\s?r\.?\s?a\b\.?|\bmar\s+a\b|\bmara\b/gi, 'MARA'], [/\bbite\s?plate\b/gi, 'bite plate'], [/\b(?:c\.?\s?s\.?|sea\s+s|see\s+s|cs)\s+spring\b/gi, 'CS Spring'],
         [/\bblue\s?grass\b/gi, 'Bluegrass'], [/\b(?:e|ee|easy|eat|the)[\s-]arch\b/gi, 'E-arch'], [/\b(?:occlusal|occlusive|night|nite)\s?(?:guard|splint|god)\b/gi, 'occlusal guard'],
@@ -1036,34 +1074,40 @@
 
   /* LINE CHECK — what each consult line is expected to contain. Words that don't belong are reported
      so the panel can highlight the line. Nothing is changed or removed: a person decides. */
-  const CK_TEETH = '[UL][RL]?[1-8A-E](?:-[1-8A-E])?s?(?:\\/[A-E])?|[UL]C-Es';
-  const CK_SIDE = '(?:on\\s+)?(?:the\\s+)?(?:right|left)(?:\\s+side)?|both\\s+sides|bilateral(?:ly)?';
-  const CK_DEG = 'normal|mild|moderate|severe|slight(?:ly)?';
-  const CK_CLASS = 'end-on|full\\s+step|1\\/[24]\\s+cusp|3\\/4\\s+cusp|slight(?:ly)?|class|I{1,3}|div\\s+[12]|' + CK_SIDE;
+  const CK_TEETH = '[UL][RL]?[1-8A-E](?:-[1-8A-E])?s?(?:\\/(?:[A-E]|[UL][RL][1-8A-E]))?|(?:[UL]|all)?\\s?[CD]s?-Es|[UL]\\s[CDE]s|Es';
+  const CK_SIDE = '[RL]\\s+side|(?:on\\s+)?(?:the\\s+)?(?:right|left)(?:\\s+side)?|both\\s+sides|bilateral(?:ly)?';
+  const CK_DEG = 'normal|mild|mod|moderate|severe|slight(?:ly)?';
+  const CK_CLASS = 'end-on|full\\s+step|1\\/[24]\\s+cusp|3\\/4\\s+cusp|slight(?:ly)?|class|cl|I{1,3}|div\\s+[12]|' + CK_SIDE;
   const CK_MID = 'on|off(?:\\s+to)?(?:\\s+the)?\\s+(?:right|left)|\\d+(?:\\.\\d+)?mm';
   const CK_BITE = CK_DEG + '|insufficient|\\d+(?:\\.\\d+)?(?:mm|%)';
-  const CK_ARCH = 'adequate|mild|moderate|severe|crowding|spacing|\\d+(?:\\.\\d+)?mm';
+  const CK_ARCH = 'adequate|mild|mod|moderate|severe|crowding|spacing|\\d+(?:\\.\\d+)?mm';
   const EXPECTED = {
-    skel: 'class|I{1,3}|slight(?:ly)?|div\\s+[12]|no\\s+ceph',
-    trans: 'normal|narrow\\s+(?:maxilla|mandible)',
-    div: '(?:normo|hypo|hyper)divergent|slight(?:ly)?',
-    dentition: 'early\\s+mixed|late\\s+mixed|mixed|permanent|primary|adult|no\\s+primary\\s+teeth|retained|' + CK_TEETH,
+    skel: 'class|cl|I{1,3}|(?:still\\s+)?(?:needs?|waiting(?:\\s+(?:on|for))?|pending)\\s+(?:a\\s+)?ceph|slight(?:ly)?|div\\s+[12]|no\\s+ceph',
+    trans: 'normal|narrow(?:\\s+(?:maxilla|mandible))?',
+    div: 'normal|(?:normo|hypo|hyper)divergent|slight(?:ly)?',
+    dentition: 'early\\s+mixed|late\\s+mixed|mixed|permanent|perm|primary|adult|no\\s+primary\\s+teeth|retained|' + CK_TEETH,
     angle: CK_CLASS, canine: CK_CLASS,
-    xb: 'none|anterior|posterior|crossbites?|bilateral|right|left|both\\s+sides|(?:with|no)?\\s*functional\\s+shift(?:\\s+\\(?to\\s+the\\s+(?:right|left)\\)?)?|' + CK_TEETH,
-    ob: CK_BITE + '|open\\s+bite|deep|impinging', oj: CK_BITE + '|negative',
+    xb: 'none|no|anterior|posterior|crossbites?|bilateral|right|left|both\\s+sides|(?:with|no)?\\s*functional\\s+shift(?:\\s+\\(?to\\s+the\\s+(?:right|left)\\)?)?|' + CK_TEETH,
+    ob: CK_BITE + '|open\\s+bite|deep|impinging', oj: CK_BITE + '|negative|-\\d+(?:\\.\\d+)?mm',
     max: CK_ARCH, mand: CK_ARCH, umid: CK_MID, lmid: CK_MID,
     cos: CK_DEG + '|deep|reverse',
-    missing: 'none|with\\s+(?:an\\s+)?implants?|implants?|' + CK_TEETH,
-    impacted: 'none|poss|although|ectopic|' + CK_TEETH,
+    missing: 'none|no|with\\s+(?:an\\s+)?implants?|implants?|' + CK_TEETH,
+    impacted: 'none|no|poss|although|ectopic|' + CK_TEETH,
     oh: 'good|excellent|fair|poor',
-    time: '\\d+(?:-\\d+)?\\s+months'
+    time: '\\d+(?:-\\d+)?\\s+(?:months?|mo|yrs?|years?)'
   };
+  // ordinary remarks that may follow the standard answer ("UL3, ULC is still in the mouth")
+  const CK_REMARK = /(?<![\w/-])(?:pt|has|have|had|is|are|was|not|yet|still|already|although|but|except|for|close|buccal|crossbite|cxb|with|wear|on|off|of|in|at|all|both|side|tongue\s+thrust|shifts?|maxilla|mandible|right|left|erupt(?:ed|ing)|extracted|out|mouth|wisdom|teeth|tooth|present|space|monitor|until|ready|followed|by|then|eventual(?:ly)?|Ph\s+I{1,2}|a|an|the|so|couldn't\s+check|ceph)(?![\w/-])/gi;
   const CK_RE = {};
   Object.keys(EXPECTED).forEach(k => { CK_RE[k] = new RegExp('(?<![\\w/-])(?:' + EXPECTED[k] + ')(?![\\w/-])', 'gi'); });
   /* returns the words that don't belong on this line ('' = fine) */
   function oddWords(key, value) {
     if (!CK_RE[key] || !value) return '';
-    return value.replace(CK_RE[key], ' ').replace(/[(),.;:\n]/g, ' ').replace(/(^|\s)(?:and|to)(?=\s|$)/gi, ' ').replace(/\s+/g, ' ').trim();
+    CK_RE[key].lastIndex = 0;
+    const text = value.replace(/([\w)])-(?=\s)/g, '$1 ');
+    const rest = text.replace(CK_RE[key], ' ');
+    if (rest === text) return value.trim(); // nothing standard on this line at all
+    return rest.replace(new RegExp('(?<![\\w/-])(?:' + CK_TEETH + ')(?![\\w/-])', 'g'), ' ').replace(CK_REMARK, ' ').replace(/[(),.;:\n]/g, ' ').replace(/(^|\s)(?:and|to)(?=\s|$)/gi, ' ').replace(/\s+/g, ' ').trim();
   }
   /* {odd: [{key, label, words}], blank: [{key, label}]} — blank lines only once the dictation has moved past them */
   function checkNote(tpl, values) {
@@ -1508,7 +1552,7 @@
         <div class="help">
           <b>Field name</b> at the start of a phrase jumps there (pause briefly first): “overjet … 3 millimeters”.<br>
           <code>next</code> / <code>previous</code> · <code>scratch that</code> · <code>clear field</code> · <code>new line</code> · <code>period</code> · <code>comma</code> · <code>copy note</code> · <code>insert note</code> · <code>stop listening</code><br>
-          <b>Teeth:</b> “upper right two” → UR2 · “lower left primary second molar” → LLE · “upper six to six” → U6-6 · “upper and lower seven to seven” → U and L 7-7<br>
+          <b>Teeth:</b> “upper right two” → UR2 · “lower left primary second molar” → LLE · “upper six to six” → U6-6 · “upper and lower seven to seven” → U/L 7-7<br>
           <b>Wires:</b> “sixteen by twenty-two NiTi” → .016x.022 NiTi · “oh one four nitinol” → .014 NiTi · “nineteen by twenty-five stainless” → .019x.025 SS<br>
           <b>Elastics:</b> “class two elastics quarter inch three and a half ounce” → Class II elastics 1/4" 3.5 oz<br>
           <b>Other:</b> “three millimeters” → 3mm · “fifty percent” → 50% · “six weeks” → 6 wks · “half cusp” → 1/2 cusp · “phase one” → Ph I<br>

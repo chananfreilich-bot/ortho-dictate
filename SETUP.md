@@ -25,8 +25,11 @@ Open `OrthoDictate.html` in Chrome or Edge. Dictate, then click **Copy note** an
 - **Findings go to their field automatically, even without the field name:** "permanent dentition" → Dentition, "narrow maxilla" → Transverse, "normal divergent" → Normodivergent, "Class I, Class I" or "Class I angle and canine" → Angle and Canine, "OH good" → OH, "both midlines are on" → both midlines, "mild maxillary spacing" → Maxillary, "I did not take a ceph" → Skeletal Class: No ceph. On the treatment line, the treatment type stays in Tx, the rest goes to TxP, and "about 36 months" or "looking at 30 months" goes to Time. "Treatment plan to be comprehensive" → Treatment: Comprehensive, and "the plan would be RPE…" → Treatment Plan.
 - **If text lands in the wrong field,** say "scratch that" or click the field and fix it.
 - **Commands:** "next", "previous", "scratch that", "clear field", "new line", "period", "comma", "copy note", "insert note", "stop listening".
-- **Teeth:** "upper right two" → UR2. "lower left primary second molar" → LLE. "upper six to six" → U6-6. "upper and lower seven to seven" → U and L 7-7.
+- **Teeth:** "upper right two" → UR2. "lower left primary second molar" → LLE. "upper six to six" → U6-6. "upper and lower seven to seven" → U/L 7-7.
 - **Exo:** "exo of upper right three" → exo of UR3. It stays "exo" in the note and is never spelled out.
+- **Spark:** "Spark twenty, nine to twelve months" → Treatment: Spark, Treatment Plan: Spark 20, Time: 9-12 months. The number (10, 20, 35) is kept.
+- **Price:** "price 12,500 shekels" → Price: 12500 NIS. The line only appears if you say it.
+- **Waiting for a ceph:** "skeletal class two, waiting on ceph" → Skeletal Class: II (waiting on ceph).
 - **Wires:** "sixteen by twenty-two NiTi" → .016x.022 NiTi. "oh one four nitinol" → .014 NiTi. "heat activated NiTi eighteen" → .018 HA NiTi.
 - **Elastics:** "class two, quarter inch, three and a half ounce" → Class II, 1/4", 3.5 oz.
 - **Units:** "3 millimeters" → 3mm. "40 percent" → 40%. "6 weeks" → 6 wks. "half cusp" → 1/2 cusp. "phase one" → Ph I.
