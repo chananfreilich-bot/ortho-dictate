@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Ortho Dictate for Smilecloud
 // @namespace    ortho-dictate
-// @version      1.20
+// @version      1.21
 // @description  Orthodontic voice dictation with consult/adjustment/bonding/etc. templates; inserts the note into the Smilecloud notes box.
 // @include      /^https?:\/\/([^\/]*\.)?smilecloud[^\/]*\/.*$/
 // @include      /^https?:\/\/([^\/]*\.)?smile-cloud[^\/]*\/.*$/
@@ -23,7 +23,7 @@
   /* aliases: spoken names that jump to this field, def: default text,   */
   /* optional: only printed when filled                                   */
   /* ------------------------------------------------------------------ */
-  const VERSION = '1.20';
+  const VERSION = '1.21';
   const ARCH_GUARD = true; // marks aliases that must not fire when followed by right/left/and
   const NV = { key: 'nv', label: 'Next Visit', short: 'NV', aliases: ['next visit', 'next appointment', { say: 'nv', mid: true }, { say: 'n v', mid: true }] };
   const NOTES = { key: 'notes', label: 'Notes', aliases: ['notes', 'note', 'comments', 'other', 'also note that', 'also notes that', 'also note', 'please note that'], optional: true };
@@ -1042,6 +1042,53 @@
     return text.charAt(0).toUpperCase() + text.slice(1);
   }
 
+  /* LINE CHECK — what each consult line is expected to contain. Words that don't belong are reported
+     so the panel can highlight the line. Nothing is changed or removed: a person decides. */
+  const CK_TEETH = '[UL][RL]?[1-8A-E](?:-[1-8A-E])?s?(?:\\/[A-E])?|[UL]C-Es';
+  const CK_SIDE = '(?:on\\s+)?(?:the\\s+)?(?:right|left)(?:\\s+side)?|both\\s+sides|bilateral(?:ly)?';
+  const CK_DEG = 'normal|mild|moderate|severe|slight(?:ly)?';
+  const CK_CLASS = 'end-on|full\\s+step|1\\/[24]\\s+cusp|3\\/4\\s+cusp|slight(?:ly)?|class|I{1,3}|div\\s+[12]|' + CK_SIDE;
+  const CK_MID = 'on|off(?:\\s+to)?(?:\\s+the)?\\s+(?:right|left)|\\d+(?:\\.\\d+)?mm';
+  const CK_BITE = CK_DEG + '|insufficient|\\d+(?:\\.\\d+)?(?:mm|%)';
+  const CK_ARCH = 'adequate|mild|moderate|severe|crowding|spacing|\\d+(?:\\.\\d+)?mm';
+  const EXPECTED = {
+    skel: 'class|I{1,3}|slight(?:ly)?|div\\s+[12]|no\\s+ceph',
+    trans: 'normal|narrow\\s+(?:maxilla|mandible)',
+    div: '(?:normo|hypo|hyper)divergent|slight(?:ly)?',
+    dentition: 'early\\s+mixed|late\\s+mixed|mixed|permanent|primary|adult|no\\s+primary\\s+teeth|retained|' + CK_TEETH,
+    angle: CK_CLASS, canine: CK_CLASS,
+    xb: 'none|anterior|posterior|crossbites?|bilateral|right|left|both\\s+sides|(?:with|no)?\\s*functional\\s+shift(?:\\s+\\(?to\\s+the\\s+(?:right|left)\\)?)?|' + CK_TEETH,
+    ob: CK_BITE + '|open\\s+bite|deep|impinging', oj: CK_BITE + '|negative',
+    max: CK_ARCH, mand: CK_ARCH, umid: CK_MID, lmid: CK_MID,
+    cos: CK_DEG + '|deep|reverse',
+    missing: 'none|with\\s+(?:an\\s+)?implants?|implants?|' + CK_TEETH,
+    impacted: 'none|poss|although|ectopic|' + CK_TEETH,
+    oh: 'good|excellent|fair|poor',
+    time: '\\d+(?:-\\d+)?\\s+months'
+  };
+  const CK_RE = {};
+  Object.keys(EXPECTED).forEach(k => { CK_RE[k] = new RegExp('(?<![\\w/-])(?:' + EXPECTED[k] + ')(?![\\w/-])', 'gi'); });
+  /* returns the words that don't belong on this line ('' = fine) */
+  function oddWords(key, value) {
+    if (!CK_RE[key] || !value) return '';
+    return value.replace(CK_RE[key], ' ').replace(/[(),.;:\n]/g, ' ').replace(/(^|\s)(?:and|to)(?=\s|$)/gi, ' ').replace(/\s+/g, ' ').trim();
+  }
+  /* {odd: [{key, label, words}], blank: [{key, label}]} — blank lines only once the dictation has moved past them */
+  function checkNote(tpl, values) {
+    const out = { odd: [], blank: [] };
+    if (!needsStart(tpl)) return out;
+    let last = -1;
+    tpl.fields.forEach((f, i) => { if ((values[f.key] || '').trim()) last = i; });
+    const filled = tpl.fields.filter(f => (values[f.key] || '').trim()).length;
+    tpl.fields.forEach((f, i) => {
+      const v = (values[f.key] || '').trim();
+      const words = oddWords(f.key, v);
+      if (words) out.odd.push({ key: f.key, label: f.label, words });
+      if (!v && !f.optional && i < last && filled >= 5) out.blank.push({ key: f.key, label: f.label });
+    });
+    return out;
+  }
+
   /* Build the final note text */
   function buildNote(tpl, values, includeEmpty, shortLabels) {
     const lines = [];
@@ -1102,6 +1149,9 @@
   .btns{display:flex;flex-wrap:wrap;gap:6px}
   .btns.ai{margin-top:6px}
   .btns.ai button{border-color:#7a5bb5;color:#5b3f96}
+  .f.chk{box-shadow:inset 4px 0 0 #e0a020}
+  .checks{margin:6px 0;padding:6px 8px;border:1px solid #e0b040;background:#fff7dd;color:#5c4300;border-radius:6px;font-size:12px}
+  .checks button{border:0;background:none;color:#5c4300;text-decoration:underline;cursor:pointer;padding:0 2px;font:inherit}
   .gate{margin:6px 10px;padding:8px;border:1px solid #e0b040;background:#fff7dd;color:#5c4300;border-radius:6px;font-size:12px}
   .paste{margin-top:8px}
   .paste textarea{width:100%;min-height:120px;border:1px solid #b9a6dd;border-radius:6px;padding:6px;font-family:ui-monospace,Consolas,monospace;font-size:12px}
@@ -1163,6 +1213,7 @@
       </div>
       <div class="body main"></div>
       <div class="out main">
+        <div class="checks hide"></div>
         <pre class="note"></pre>
         <div class="btns">
           ${mode === 'userscript' ? '<button class="pri" data-act="insert" title="Alt+I">⤵ Insert into Smilecloud</button>' : ''}
@@ -1228,7 +1279,15 @@
       if (ta) { ta.value = state.values[key] || ''; autosize(ta); }
       renderNote();
     }
-    function renderNote() { noteEl.textContent = buildNote(state.tpl, state.values, settings.includeEmpty, settings.shortLabels); }
+    function renderNote() { noteEl.textContent = buildNote(state.tpl, state.values, settings.includeEmpty, settings.shortLabels); renderChecks(); }
+    function renderChecks() {
+      const c = checkNote(state.tpl, state.values), odd = new Set(c.odd.map(o => o.key));
+      bodyEl.querySelectorAll('.f').forEach(el => el.classList.toggle('chk', odd.has(el.dataset.key)));
+      const link = (x, extra) => '<button data-go="' + escapeHtml(x.key) + '">' + escapeHtml(x.label) + '</button>' + (extra ? ' (“' + escapeHtml(extra) + '”)' : '');
+      const box = $('.checks');
+      box.innerHTML = [c.odd.length ? '<b>Please check:</b> ' + c.odd.map(o => link(o, o.words)).join(', ') : '', c.blank.length ? '<b>Still blank:</b> ' + c.blank.map(b => link(b)).join(', ') : ''].filter(Boolean).join('<br>');
+      box.classList.toggle('hide', !box.innerHTML);
+    }
     function noteText() { return buildNote(state.tpl, state.values, settings.includeEmpty, settings.shortLabels); }
 
     function applyChip(key, chip) {
@@ -1484,6 +1543,8 @@
     root.addEventListener('click', e => {
       const chip = e.target.closest('[data-chip]');
       if (chip) { applyChip(chip.dataset.ck, chip.dataset.chip); return; }
+      const go = e.target.closest('[data-go]');
+      if (go) { const ta = bodyEl.querySelector('textarea[data-key="' + go.dataset.go + '"]'); if (ta) { setActive(go.dataset.go); ta.focus(); } return; }
       const el = e.target.closest('[data-act],[data-tpl],label[data-key]');
       if (!el) return;
       if (el.dataset.tpl) {
@@ -1545,7 +1606,7 @@
     return { root, toggleMic, getNote: noteText, selectTemplate };
   }
 
-  global.OrthoDictate = { FIELD_OPTIONS, snapToOptions, mount, normalize, postField, applySegment, preFix, findStart, needsStart, parseNote, AI_PROMPT, routeSegment, compileTemplate, buildNote, DEFAULT_TEMPLATES, parseCustom };
+  global.OrthoDictate = { FIELD_OPTIONS, snapToOptions, mount, normalize, postField, applySegment, preFix, oddWords, checkNote, findStart, needsStart, parseNote, AI_PROMPT, routeSegment, compileTemplate, buildNote, DEFAULT_TEMPLATES, parseCustom };
 })(typeof window !== 'undefined' ? window : globalThis);
 (function () {
   'use strict';

@@ -43,6 +43,11 @@ Your ⚙ settings and custom words stay on the computer where you set them. Send
 - When dictating, what you say is matched to those choices: "half step Class 2 on the right" → End-on Class II, right side; "off to the right 2 mm" → Off to right 2mm; "a lot of crowding" → Severe crowding; "great" (oral hygiene) → Excellent; "thumb sucking" → Finger sucking (thumb).
 - Habits, Extractions and Other Referrals only appear in the note when you say something for them.
 
+## Line check (consult)
+- The app knows what each exam line should contain (the standard choices, teeth, sides, mm). If a line has words that do not belong, such as "Overjet: Mad Max", it gets an orange mark and is listed under **Please check** above the note.
+- **Still blank** lists the lines that were passed over. Click a name in either list to go to that line.
+- The check never changes or removes anything, and nothing from it is printed in the note.
+
 ## Headings
 - Notes use full-word headings (Chief Complaint, Overbite, Upper Midline, Oral Hygiene, Treatment Plan, Next Visit…). To switch back to the short ones (CC, OB, U Midline, OH, TxP, NV, E, U, L), use ⚙.
 - You can say either form: "overbite" or "OB", "overjet" or "OJ", "crossbite" or "CXB/XB", "upper midline" or "U ML", "lower midline" or "L ML", "curve of spee" or "COS", "oral hygiene" or "OH", "chief complaint" or "CC", "last dental visit" or "LDV", "treatment plan" or "TxP", "next visit" or "NV".
