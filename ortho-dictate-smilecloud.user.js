@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Ortho Dictate for Smilecloud
 // @namespace    ortho-dictate
-// @version      1.23
+// @version      1.24
 // @description  Orthodontic voice dictation with consult/adjustment/bonding/etc. templates; inserts the note into the Smilecloud notes box.
 // @include      /^https?:\/\/([^\/]*\.)?smilecloud[^\/]*\/.*$/
 // @include      /^https?:\/\/([^\/]*\.)?smile-cloud[^\/]*\/.*$/
@@ -23,7 +23,7 @@
   /* aliases: spoken names that jump to this field, def: default text,   */
   /* optional: only printed when filled                                   */
   /* ------------------------------------------------------------------ */
-  const VERSION = '1.23';
+  const VERSION = '1.24';
   const ARCH_GUARD = true; // marks aliases that must not fire when followed by right/left/and
   const NV = { key: 'nv', label: 'Next Visit', short: 'NV', aliases: ['next visit', 'next appointment', { say: 'nv', mid: true }, { say: 'n v', mid: true }] };
   const NOTES = { key: 'notes', label: 'Notes', aliases: ['notes', 'note', 'comments', 'other', 'also note that', 'also notes that', 'also note', 'please note that'], optional: true };
@@ -1259,7 +1259,7 @@
     let templates = DEFAULT_TEMPLATES;
     if (settings.templatesJSON) { try { templates = JSON.parse(settings.templatesJSON); } catch (e) { templates = DEFAULT_TEMPLATES; } }
 
-    const state = { tpl: null, compiled: null, values: {}, active: null, history: [], want: false, rec: null, waiting: false, skipped: [] };
+    const state = { tpl: null, compiled: null, values: {}, active: null, history: [], want: false, rec: null, waiting: false, skipped: [], heard: [] }; // heard: raw phrases for "Copy transcript", memory only
 
     root.innerHTML = `<style>${CSS}</style>
     <div class="od">
@@ -1292,6 +1292,7 @@
           <button data-act="tidy" class="hide" title="Uses the AI built into Chrome on this computer — nothing is sent anywhere">✨ Tidy up (on this computer)</button>
           <button data-act="aicopy" title="Copies the note with instructions; paste into Claude.ai or another AI chat">🤖 Copy for AI</button>
           <button data-act="aipaste" title="Bring the AI's cleaned-up note back into the fields">📥 Paste AI result</button>
+          <button data-act="transcript" title="Copies exactly what Chrome heard, plus the note, so mistakes can be fixed. Kept in memory only until the next new note">📝 Copy transcript</button>
           <button data-act="undo" title="Undo the last dictated phrase or AI tidy-up">↶ Undo</button>
         </div>
         <div class="paste hide">
@@ -1320,7 +1321,7 @@
         t.fields.forEach(f => { if (f.def) state.values[f.key] = f.def; });
       }
       state.active = (t.fields.find(f => !f.def) || t.fields[0]).key;
-      if (!keepValues) { state.skipped = []; state.waiting = settings.waitStart && needsStart(t); }
+      if (!keepValues) { state.heard = []; state.skipped = []; state.waiting = settings.waitStart && needsStart(t); }
       else if (!needsStart(t) || !settings.waitStart) state.waiting = false;
       renderGate();
       renderTabs(); renderFields(); renderNote();
@@ -1386,7 +1387,8 @@
     }
     function listenHint() { return state.waiting ? 'Waiting for “chief complaint”, “last dental visit” or “skeletal class”.' : 'Say a field name (e.g. “overjet”), then dictate. “Next” moves on.'; }
     function openGate(useSkipped) {
-      const held = state.skipped; state.waiting = false; state.skipped = []; renderGate();
+      const held = state.skipped; state.waiting = false;
+      if (useSkipped) state.heard.forEach(h => { h.skipped = false; }); state.skipped = []; renderGate();
       if (useSkipped) held.forEach(handleSegment);
       if (state.want) status('Listening…', listenHint());
     }
@@ -1461,7 +1463,13 @@
         let interim = '';
         for (let i = e.resultIndex; i < e.results.length; i++) {
           const r = e.results[i];
-          if (r.isFinal) handleSegment(r[0].transcript); else interim += r[0].transcript;
+          if (r.isFinal) {
+            const h = { text: r[0].transcript.trim() }; // logged before it is handled, so nothing is missed
+            if (h.text) state.heard.push(h);
+            const waited = state.waiting;
+            handleSegment(r[0].transcript);
+            h.skipped = waited && state.waiting;
+          } else interim += r[0].transcript;
         }
         s2.textContent = state.waiting ? (interim ? '(not written) … ' + interim : listenHint()) : interim ? '… ' + interim : 'Listening…';
       };
@@ -1488,6 +1496,13 @@
         document.body.appendChild(ta); ta.select(); let ok = false; try { ok = document.execCommand('copy'); } catch (_) {}
         ta.remove(); return ok;
       }
+    }
+    async function doTranscript() {
+      if (!state.heard.length) return toast('Nothing dictated yet in this note', true);
+      const t = 'ORTHO DICTATE v' + VERSION + ' (' + state.tpl.name + ')\n\nWHAT CHROME HEARD (one line per pause):\n' +
+        state.heard.map(h => '- ' + (h.skipped ? '[before start, not written] ' : '') + h.text).join('\n') + '\n\nNOTE AS IT IS NOW:\n' + noteText();
+      const ok = await copyText(t);
+      toast(ok ? 'Transcript and note copied. Remove any names before sharing it.' : 'Copy failed', !ok);
     }
     async function doCopy() { const ok = await copyText(noteText()); toast(ok ? 'Note copied — paste with Ctrl+V' : 'Copy failed — select the preview text and copy manually', !ok); }
     async function doInsert() {
@@ -1625,6 +1640,7 @@
       else if (act === 'startnow') openGate(false);
       else if (act === 'useskipped') openGate(true);
       else if (act === 'copy') doCopy();
+      else if (act === 'transcript') doTranscript();
       else if (act === 'insert') doInsert();
       else if (act === 'save') doSave();
       else if (act === 'tidy') doTidy();

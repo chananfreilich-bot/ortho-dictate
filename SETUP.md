@@ -52,6 +52,13 @@ Your ⚙ settings and custom words stay on the computer where you set them. Send
 - **Still blank** lists the lines that were passed over. Click a name in either list to go to that line.
 - The check never changes or removes anything, and nothing from it is printed in the note.
 
+## When a note comes out wrong
+1. Correct the note **in the panel**, before starting a new one.
+2. Click **📝 Copy transcript**. It copies exactly what Chrome heard, plus the corrected note.
+3. Paste it to Claude and ask for a fix. **Take out patient and colleague names first.**
+
+The transcript is kept in memory only. It is cleared when you start a new note, switch template, or close or refresh the page.
+
 ## Headings
 - Notes use full-word headings (Chief Complaint, Overbite, Upper Midline, Oral Hygiene, Treatment Plan, Next Visit…). To switch back to the short ones (CC, OB, U Midline, OH, TxP, NV, E, U, L), use ⚙.
 - You can say either form: "overbite" or "OB", "overjet" or "OJ", "crossbite" or "CXB/XB", "upper midline" or "U ML", "lower midline" or "L ML", "curve of spee" or "COS", "oral hygiene" or "OH", "chief complaint" or "CC", "last dental visit" or "LDV", "treatment plan" or "TxP", "next visit" or "NV".
