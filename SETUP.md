@@ -27,6 +27,7 @@ Open `OrthoDictate.html` in Chrome or Edge. Dictate, then click **Copy note** an
 - **Commands:** "next", "previous", "scratch that", "clear field", "new line", "period", "comma", "copy note", "insert note", "stop listening".
 - **Teeth:** "upper right two" → UR2. "lower left primary second molar" → LLE. "upper six to six" → U6-6. "upper and lower seven to seven" → U/L 7-7.
 - **Exo:** "exo of upper right three" → exo of UR3. It stays "exo" in the note and is never spelled out.
+- **Angle and canine together:** "class one, class one" → Angle Class: I, Canine Class: I. "End on class two both sides, angle and canine" → the same answer on both lines. It works with any class, end on, full step, slight, and one or both sides, and you can say "angle and canine" first or last.
 - **Spark:** "Spark twenty, nine to twelve months" → Treatment: Spark, Treatment Plan: Spark 20, Time: 9-12 months. The number (10, 20, 35) is kept.
 - **Price:** "price 12,500 shekels" → Price: 12500 NIS. The line only appears if you say it.
 - **Waiting for a ceph:** "skeletal class two, waiting on ceph" → Skeletal Class: II (waiting on ceph).

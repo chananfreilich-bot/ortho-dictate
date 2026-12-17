@@ -15,7 +15,7 @@
   /* aliases: spoken names that jump to this field, def: default text,   */
   /* optional: only printed when filled                                   */
   /* ------------------------------------------------------------------ */
-  const VERSION = '1.22';
+  const VERSION = '1.23';
   const ARCH_GUARD = true; // marks aliases that must not fire when followed by right/left/and
   const NV = { key: 'nv', label: 'Next Visit', short: 'NV', aliases: ['next visit', 'next appointment', { say: 'nv', mid: true }, { say: 'n v', mid: true }] };
   const NOTES = { key: 'notes', label: 'Notes', aliases: ['notes', 'note', 'comments', 'other', 'also note that', 'also notes that', 'also note', 'please note that'], optional: true };
@@ -620,11 +620,6 @@
     [/\bprimary\s+(?:dentation|edition|addition)\b/gi, 'primary dentition'],
     [/\bnormal(?:ly)?[\s-]*divergen(?:t|ce)\b(?!\s+(?:is|was|normal))|\bnormo[\s-]*divergent\b/gi, 'normodivergent'],
     [/\bhyper[\s-]*divergent\b/gi, 'hyperdivergent'], [/\bhypo[\s-]*divergent\b/gi, 'hypodivergent'],
-    // "Class I angle and canine" / "angle and canine Class I" -> both fields
-    [/\b(?:cl(?:ass)?\.?\s+)(1|2|3|one|two|three|won|to|too|i{1,3})((?:\s+div(?:ision)?\.?\s+(?:1|2|one|two|to))?)(?:\s+(?:bilaterally|bilateral))?\s+(?:for\s+|on\s+|in\s+)?(?:both\s+)?(?:the\s+)?(?:angle|molar)s?(?:\s+class)?\s+(?:and\s+|&\s+|n\s+)?(?:the\s+)?canines?(?:\s+class(?:es)?)?\b/gi,
-      (m, n, d) => 'angle class ' + n + d + ' canine class ' + n + d],
-    [/\b(?:angle|molar)(?:\s+class)?\s+(?:and\s+|&\s+|n\s+)?canines?(?:\s+class(?:es)?)?\s+(?:(?:are|is|both|were|was)\s+)*(?:cl(?:ass)?\.?\s+)?(1|2|3|one|two|three|won|to|too|i{1,3})\b((?:\s+div(?:ision)?\.?\s+(?:1|2|one|two|to))?)/gi,
-      (m, n, d) => 'angle class ' + n + d + ' canine class ' + n + d],
     [/\b(upper|lower|maxillary|mandibular)\s+(?:mid\s*-?\s*lines?|midland|mid\s+land|middle\s+line|mid\s+lane)\b/gi, '$1 midline'],
     [/\bmidline\s*'s\b/gi, 'midline is'],
     [/\bo\.\s?h\.?(?=\s|$|,)/gi, 'OH'],
@@ -688,9 +683,22 @@
     [new RegExp('\\b(' + SW_NUM + ')\\s+(?:of\\s+)?(?:an?\\s+)?(' + SW_LAB + ')\\b' + SW_AFTER, 'gi'), '$2 $1,'],
     [new RegExp(SW_PREV + '(' + SW_DESC + ')\\s+(' + SW_LAB + ')\\b' + SW_AFTER, 'gi'), '$1$3 $2,']
   ];
+  /* One answer for both lines: "end on class 2 both sides, angle and canine" / "angle and canine class 1" */
+  const PAIR = '(?:(?:for|on|in)\\s+)?(?:both\\s+)?(?:the\\s+)?(?:(?:angle|angel|ankle|molar)s?(?:\\s+class)?\\s+(?:and|&|n|in|an)\\s+(?:the\\s+)?canines?|canines?(?:\\s+class)?\\s+(?:and|&|n|in|an)\\s+(?:the\\s+)?(?:angle|angel|ankle|molar)s?)(?:\\s+class(?:es)?(?!\\s+(?:[1-3]|one|two|three|won|to|too|i{1,3})\\b))?\\b';
+  const PAIR_NUM = '(?:[1-3]|one|two|three|won|to|too|i{1,3})\\b(?:\\s+div(?:ision)?\\.?\\s+(?:[12]|one|two|to)\\b)?';
+  const PAIR_STEP = '(?:slight(?:ly)?|mild|end[\\s-]on|(?:full|half)(?:\\s+a)?[\\s-]+(?:step|cusp)|quarter\\s+cusp)\\s+';
+  const PAIR_SIDE = '(?:\\s*,?\\s*(?:(?:on\\s+)?(?:the\\s+)?(?:left|right)(?:\\s+side)?|(?:on\\s+)?both\\s+sides|bilateral(?:ly)?)\\b(?!\\s+(?:posterior|anterior|crossbite|cross\\s+bite)))?';
+  const PAIR_ONE = '(?:' + PAIR_STEP + '(?:cl(?:ass)?\\.?\\s+)?|cl(?:ass)?\\.?\\s+)' + PAIR_NUM + PAIR_SIDE;
+  const PAIR_VAL = PAIR_ONE + '(?:\\s*,?\\s*(?:and\\s+)?' + PAIR_ONE + ')?';
+  const PAIR_AFTER = new RegExp('\\b' + PAIR + '[\\s,:]*(?:(?:are|is|both|were|was)\\s+)*(' + PAIR_VAL + '|' + PAIR_NUM + PAIR_SIDE + ')', 'gi');
+  const PAIR_BEFORE = new RegExp('(?<!\\bskeletal\\s)\\b(' + PAIR_VAL + ')[\\s,]+' + PAIR + '(' + PAIR_SIDE + ')', 'gi');
+  const PAIR_ALONE = new RegExp('^\\s*(?:and\\s+)?' + PAIR + '[\\s,.:]*', 'i');
+  const PAIR_VALUE_START = new RegExp('^\\s*' + PAIR_VAL, 'i');
+  const bothLines = v => { v = v.trim().replace(/^cl(?:ass)?\.?\s+/i, ''); return 'angle class ' + v + ' canine class ' + v; };
   function preFix(s, custom) {
     for (const [from, to] of custom || []) if (from) s = s.replace(new RegExp('\\b' + escapeRe(from) + '\\b', 'gi'), to);
     for (const [re, rep] of PRE_FIX) s = s.replace(re, rep);
+    s = s.replace(PAIR_AFTER, (m, v) => bothLines(v)).replace(PAIR_BEFORE, (m, v, side) => bothLines(v + (side || '')));
     for (let i = 0; i < 3; i++) for (const [re, rep] of SWAP_RULES) s = s.replace(re, rep);
     return s;
   }
@@ -887,6 +895,21 @@
       });
     }
 
+    // the same, with a pause in the middle
+    if (has('angle') && has('canine')) {
+      const said = preFix(raw, cfg.custom);
+      if (st.pairNext && PAIR_VALUE_START.test(said)) raw = 'angle and canine ' + raw;
+      st.pairNext = false;
+      const alone = said.match(PAIR_ALONE);
+      if (alone) {
+        const rest = said.slice(alone[0].length);
+        if (!empty('angle') && empty('canine')) { // "end on class 2 both sides" | "angle and canine"
+          st.values.canine = st.values.angle; st.active = 'canine'; st.justLabeled = false; changed = true; raw = rest;
+        } else if (!rest && empty('angle') && empty('canine')) { // "angle and canine" | "end on class 2 both sides"
+          st.active = 'angle'; st.pairNext = true; return effects;
+        }
+      }
+    }
     const actions = routeSegment(raw, compiled, { midSentence: cfg.midSentence, activeKey: st.active, justLabeled: st.justLabeled, custom: cfg.custom });
     for (const a of actions) {
       if (a.type === 'field') {
