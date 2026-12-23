@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Ortho Dictate for Smilecloud
 // @namespace    ortho-dictate
-// @version      1.25
+// @version      1.26
 // @description  Orthodontic voice dictation with consult/adjustment/bonding/etc. templates; inserts the note into the Smilecloud notes box.
 // @include      /^https?:\/\/([^\/]*\.)?smilecloud[^\/]*\/.*$/
 // @include      /^https?:\/\/([^\/]*\.)?smile-cloud[^\/]*\/.*$/
@@ -23,7 +23,7 @@
   /* aliases: spoken names that jump to this field, def: default text,   */
   /* optional: only printed when filled                                   */
   /* ------------------------------------------------------------------ */
-  const VERSION = '1.25';
+  const VERSION = '1.26';
   const ARCH_GUARD = true; // marks aliases that must not fire when followed by right/left/and
   const NV = { key: 'nv', label: 'Next Visit', short: 'NV', aliases: ['next visit', 'next appointment', { say: 'nv', mid: true }, { say: 'n v', mid: true }] };
   const NOTES = { key: 'notes', label: 'Notes', aliases: ['notes', 'note', 'comments', 'other', 'also note that', 'also notes that', 'also note', 'please note that'], optional: true };
@@ -204,7 +204,7 @@
     [/\bpatient\b/gi, 'pt'], [/\bpatients\b/gi, 'pts'],
     [/\bend[- ]on\b/gi, 'end on'],
     [/\bbite[- ]?(?:turbos?|ramps?)\b/gi, 'BTs'], [/\bbonding\s+(?=BTs\b)/gi, 'bond '],
-    [/\bspark\b/gi, 'Spark'], [/\bSpark advanced?\b/gi, 'Spark Advanced'], [/\bb[iy]te[\s-]?s[iy]nc\b/gi, 'BiteSync'], [/\bb\.?t\.?s\b/gi, 'BTs'],
+    [/\bspark\b/gi, 'Spark'], [/\bSpark advanced?\b/gi, 'Spark Advanced'], [/\bb[iy]te[\s-]?s[iy]nc\b/gi, 'BiteSync'], [/\bb\.?t\.?s\b/gi, 'BTs'], [/(?<=\S\s)Plus\b/g, 'plus'],
     [/\b(\d{1,3}),(\d{3})(?=\s*(?:(?:new\s+)?(?:israeli\s+)?she[kq]els?|nis)\b)/gi, '$1$2'], [/\b(?:(?:new\s+)?(?:israeli\s+)?she[kq]els?|nis)\b/gi, 'NIS'], [/\bpanorex\b/gi, 'pano'],
     // classes
     [/\bclass\s*(1|i|one|won)\b/gi, 'Class I'], [/\bclass\s*(2|ii|two|to|too)\b/gi, 'Class II'], [/\bclass\s*(3|iii|three)\b/gi, 'Class III'],
@@ -341,7 +341,7 @@
       .replace(/(\d+(?:\.\d+)?|\.\d+)\s*(?:millimeters?|millimetres?|mm|mils?)\b/gi, (m, n) => (n[0] === '.' ? '0' + n : n) + 'mm')
       .replace(/(\d+(?:\.\d+)?)\s*(?:percent|per cent)\b/gi, '$1%')
       .replace(/\b(\d+(?:\.\d+)?)\s*weeks?\b/gi, (m, n) => n + (n === '1' ? ' wk' : ' wks'))
-      .replace(/\b(\d+(?:\.\d+)?)\s*months?\b/gi, (m, n) => n + ' mo')
+      .replace(/\b(\d+(?:\.\d+)?)\s*months?\b(?!\s+recall)/gi, (m, n) => n + ' mo')
       .replace(/\b(\d+(?:\.\d+)?)\s*years?\b/gi, (m, n) => n + (n === '1' ? ' yr' : ' yrs'));
 
     // Bare tooth ranges "3 to 3" -> "3-3" (after units so "2 to 3 wks" -> "2-3 wks")
@@ -357,8 +357,10 @@
     return s;
   }
 
+  const allPrimary = t => t.replace(/\b(all|[UL])\s?Cs,?\s+(?:and\s+)?Ds,?\s+(?:and\s+)?Es\b/gi, (m, a) => (/^all$/i.test(a) ? 'all ' : a) + 'C-Es');
   // a plain list of teeth ("URC/E ULC and LEs") gets commas; a sentence is left alone
   function teethList(r) {
+    r = allPrimary(r);
     if (r.replace(/\b(?:[UL][RL]?[A-E1-8](?:\/[A-E])?s?|[UL]?C-Es|[UL]D-Es|and)\b|[,\s]/g, '')) return r.replace(/\b((?:[UL][RL][A-E1-8](?:\/[A-E])?|[UL][A-E1-8]s|[UL][CD]-Es|Es))\s+(?=(?:[UL][RL][A-E1-8]|[UL][A-E1-8]s|[UL][CD]-Es)\b)/g, '$1, ');
     return r.replace(/,?\s+(?:and\s+)?(?=(?:[UL][RL][A-E1-8]|[UL][A-E]s|[UL][CD]-Es)\b)/g, ', ');
   }
@@ -371,6 +373,7 @@
     }
     if (field && field.key === 'impacted') text = text.replace(/^(?:possibl[ey]|possibility\s+of)\b/i, 'Poss');
     if (field && field.key === 'dentition') text = text.replace(/\(([^()]*)\)$/, (m, r) => '(' + teethList(r) + ')');
+    if (field && field.roman) text = text.replace(/^(?:class\s+)?(?:to|too|won|tree|free)\b/i, m => /won$/i.test(m) ? '1' : /ree$/i.test(m) ? '3' : '2');
     if (field && field.roman) text = text.replace(/^((?:slight(?:ly)?|end[- ]on|(?:full|half)\s+step)\s+)(?:Class\s+)?([123])\b/i, (m, p, n) => p + 'Class ' + ['I', 'II', 'III'][n - 1]);
     if (field && field.roman) text = text.replace(/^(?:Class\s+)?([123])\b/i, (m, n) => ['I', 'II', 'III'][n - 1]);
     if (field && field.roman) text = text.replace(/^Class\s+(I{1,3})\b/, '$1');
@@ -399,10 +402,11 @@
     list.forEach(e => {
       const guard = e.field.guard ? '(?![\\s-]+(?:right|left|and|&)\\b)' : '';
       const body = escapeRe(e.alias).replace(/ /g, '[\\s-]+');
+      const phraseGuard = e.alias === 'other' ? '(?!\\s+(?:possib|option|choice|treatment|than|side|teeth|tooth|plan))' : '';
       const verbGuard = !e.alias.includes(' ') ? '(?!\\s+(?:has|have|had|improved|got|seems|seemed|gets)\\b)' : '';
       const midGuard = e.field.guard ? '(?![\\s-]+(?:[1-8]|one|two|three|four|five|six|seven|eight)\\s*(?:to|through|thru|-)\\s*(?:[1-8]|one|two|three|four|five|six|seven|eight)\\b)' : '';
       e.body = new RegExp('^' + body + '\\b', 'i');
-      e.start = new RegExp('^' + body + '\\b' + guard + midGuard + '[\\s,:.\\-]*(?:(?:is|are|was|were|colon)\\b[\\s,:]*)?', 'i');
+      e.start = new RegExp('^' + body + '\\b' + phraseGuard + guard + midGuard + '[\\s,:.\\-]*(?:(?:is|are|was|were|colon)\\b[\\s,:]*)?', 'i');
       const blockers = (e.alias.includes(' ') || e.mid ? [] : CONTENT_BEFORE).concat(e.field.guard ? ['and', '&'] : []);
       const before = blockers.length ? '(?<!\\b(?:' + blockers.join('|') + ')\\s)' : '';
       e.any = new RegExp('(^|[\\s,.;])' + before + body + '\\b' + guard + midGuard + verbGuard, 'i');
@@ -428,7 +432,7 @@
   const CONTENT_BEFORE = ['posterior', 'anterior', 'lateral', 'unilateral', 'bilateral', 'buccal', 'lingual', 'scissor', 'single',
     'correct', 'correcting', 'corrected', 'fix', 'fixing', 'reduce', 'reducing', 'expand', 'the', 'a', 'an', 'of', 'for', 'to',
     'with', 'my', 'your', 'our', 'his', 'her', 'their', 'deep', 'big', 'large', 'small', 'increased', 'decreased', 'reduced',
-    'excess', 'excessive', 'mild', 'moderate', 'severe', 'mixed', 'permanent', 'primary', 'early', 'late', 'at', 'on', 'by',
+    'excess', 'excessive', 'mild', 'mod', 'moderate', 'severe', 'mixed', 'permanent', 'primary', 'early', 'late', 'at', 'on', 'by',
     'until', 'before', 'after', 'during', 'about', 'discussed', 'discuss', 'his', 'new', 'old', 'previous', 'family',
     'different', 'same', 'other', 'another', 'general', 'regular', 'pediatric', 'any', 'see', 'saw', 'sees'];
 
@@ -568,6 +572,22 @@
   /* MISHEARD PHRASES — fixed on the raw words before field detection    */
   /* ------------------------------------------------------------------ */
   const PRE_FIX = [
+    // v1.26 (first real transcript)
+    [/\bskeletal\s+complain(?:ts?|ed|ing)?\b/gi, 'chief complaint'],
+    [/\bit'?s\s+(?:got\s+)?(?:all|a|it\s+all)\s+class\b/gi, 'skeletal class'],
+    [/\bnow\s+(?:I'?m\s+)?(?:a\s+)?(?:excella|maxilla|exilla|axilla)\b/gi, 'narrow maxilla'],
+    [/\b(?:and|an|in|end)\s+(?:I'?m|am)\s+(?=(?:class|cl\.?)\s)/gi, 'end on '],
+    [/\b(?:kenan|keenan|kanan|k9)\s+(?=class\b)/gi, 'canine '],
+    // a false start: "moderate over- mild overbite"
+    [/\b(?:normal|mild|moderate|motor|severe|deep)\s+over\s+(?=(?:normal|mild|moderate|motor|severe|deep|insufficient)\s+over\s?(?:bite|jet)\b)/gi, ''],
+    // any m-word heard before crowding/spacing: "menthibular", "Master"
+    [/\b(m[aeiu]\w+)(?=\s+(?:crowding|spacing)\b)/gi, m => /^(?:mild(?:ly)?|minor|minimal|maxillary|mandibular|mesial|mixed|molar|midline)$/i.test(m) ? m : /^m\w*[nv]\w*[bd]/i.test(m) ? 'mandibular' : /^ma[xsgc]/i.test(m) ? 'maxillary' : m],
+    [/\bmakes\s+(?:your|you're|the|a|my)\s+mid\s*-?\s*(?:lands?|lines?)\b/gi, 'maxillary midline'],
+    [/\b((?:maxillary|upper)\s+mid\s*-?\s*(?:land|line)\s+(?:is\s+)?(?:on|off\b[^,.;]*?))\s+(?:(?:and|at|by|my|the|a|that)\s+)+mid\s*-?\s*(?:land|line)(?=\s+(?:is\s+)?(?:on|off)\b)/gi, '$1 mandibular midline'],
+    [/\bcurry\s+recipe\b|^\s*goldfish\s*$/gi, 'curve of spee'],
+    [/\bstate\s+(?=normal\b)/gi, 'sleep '],
+    [/^\s*(?:by\s+)?the\s+numbers\s*$/gi, ''],
+    [/\b(?:when\s+you|one\s+year|1\s+year|twelve\s+months?)\s+recall\b/gi, '12 month recall'],
     // v1.19 (from three real consult notes)
     [/\bmile\s+(?:the\s+)?(?=max|mand|over|crowd|spac)/gi, 'mild '],
     [/\bmax(?:i|\s+are)\s+(?=crowd|spac|moderate|mild|severe|midline)/gi, 'maxillary '],
@@ -720,7 +740,7 @@
     { key: 'skel', re: /(?:\b(?:I\s+)?(?:did not|didn't|do not|don't|have not|haven't|did n't)\s+(?:take|took|have|get)\s+(?:a\s+)?ceph\b|\bno ceph\b)(?:\s+(?:was\s+)?(?:taken|done|yet))?(?:\s*,?\s*so\s+(?:I\s+)?(?:no|couldn't check|could not check|can't (?:tell|check)|couldn't tell))?/gi,
       val: (m, rest) => ({ text: 'No ceph', rest }) },
     { key: 'sleep', re: /\b(?:(?:a\s+)?history of\s+)?(?:sleep apnea|snoring|snores|mouth breathing|adenoids?|tonsils?|OSA|difficulty sleeping|trouble sleeping|constant(?:ly)? tired(?:ness)?|always tired)\b|\bhistory of sleep\b/gi },
-    { key: '@arch2', late: true, re: /\b(?:(mild(?:ly)?|slight(?:ly)?|moderate(?:ly)?|severe(?:ly)?|minimal|minor|significant|extreme|a lot of|lots of|a little|very)\s+)?(spacing|crowding|crowded|spaced)\b/gi },
+    { key: '@arch2', late: true, re: /\b(?:(mild(?:ly)?|slight(?:ly)?|mod|moderate(?:ly)?|severe(?:ly)?|minimal|minor|significant|extreme|a lot of|lots of|a little|very)\s+)?(spacing|crowding|crowded|spaced)\b/gi },
     { key: 'habits', re: /\b(?:thumb[- ]?suck(?:ing|er)?|finger[- ]?sucking|digit\s+sucking|tongue[- ]?thrust(?:ing)?|lip\s+(?:chewing|biting|sucking)|bruxism|bruxing)\b/gi },
     { key: 'trans', re: /\b(?:narrow|constricted)\s+(?:lower\s+(?:arch|jaw)|mandibular\s+arch|mandible)\b|\b(?:narrow|constricted|wide|broad)\s+(?:maxilla|upper arch|palate)\b|\bmaxillary constriction\b|\btransverse deficiency\b/gi },
     { key: 'div', re: /\b(?:normo|hyper|hypo)divergent\b/gi },
@@ -735,9 +755,9 @@
       val: (m, rest) => cap(m[1].toLowerCase()) + (rest ? ' (' + teethList(rest) + ')' : '') },
     { key: '@class', re: /\b(?:(?:slight(?:ly)?|mild)\s+)?(?:(?:end[- ]on|(?:1\/2|1\/4|3\/4|full)\s+cusp|(?:full|half)\s+(?:a\s+)?step)\s+)?Class\s+I{1,3}\b(?:\s+div\s+[12])?(?!\s+elastics)/gi },
     { key: '@midlines', re: /\b(?:(?:both|the|both the)\s+)?midlines\s+(?:are\s+)?(on|centered|coincident)\b/gi },
-    { key: 'max', re: /\b(?:(mild(?:ly)?|slight(?:ly)?|moderate(?:ly)?|severe(?:ly)?|minimal)\s+)?(?:maxillary|upper)\s+(spacing|crowding|crowded|spaced)\b/gi,
+    { key: 'max', re: /\b(?:(mild(?:ly)?|slight(?:ly)?|mod|moderate(?:ly)?|severe(?:ly)?|minimal)\s+)?(?:maxillary|upper)\s+(spacing|crowding|crowded|spaced)\b/gi,
       val: (m, rest) => [m[1], m[2]].filter(Boolean).join(' ') + (rest ? ' ' + rest : '') },
-    { key: 'mand', re: /\b(?:(mild(?:ly)?|slight(?:ly)?|moderate(?:ly)?|severe(?:ly)?|minimal)\s+)?(?:mandibular|lower)\s+(spacing|crowding|crowded|spaced)\b/gi,
+    { key: 'mand', re: /\b(?:(mild(?:ly)?|slight(?:ly)?|mod|moderate(?:ly)?|severe(?:ly)?|minimal)\s+)?(?:mandibular|lower)\s+(spacing|crowding|crowded|spaced)\b/gi,
       val: (m, rest) => [m[1], m[2]].filter(Boolean).join(' ') + (rest ? ' ' + rest : '') },
     { key: 'dentist', only: ['ldv', 'cc'], re: /\b(?:with|by|from|at)\s+(?=(?:Dr\.|a kuppah|kuppah|the kuppah|(?:his|her|their) (?:dentist|kuppah)))/gi,
       val: (m, rest) => (/^at/i.test(m[0]) ? 'at ' : '') + rest }
@@ -745,9 +765,17 @@
 
   // values that end a short field; anything after them goes to the next field
   const CLASS_GRAMMAR = /^((?:(?:slight(?:ly)?|mild)\s+)?(?:(?:(?:1\/2|1\/4|3\/4|full)\s+cusp|end[- ]on|(?:full|half)\s+(?:a\s+)?step)\s+)?(?:Class\s+)?(?:I{1,3}|end[- ]on)(?:\s+div\s+[12])?(?:\s*,?\s*(?:and\s+)?(?:bilaterally|bilateral(?!\s+(?:posterior|crossbites?)\b)|on\s+(?:the\s+)?(?:right|left|R|L)(?:\s+side)?|(?:on\s+)?both\s+sides(?!\s+(?:posterior|anterior|crossbites?)\b)|(?:on\s+the\s+)?(?:right|left)\s+side|(?:1\/2|1\/4|3\/4|full)\s+cusp(?:\s+Class\s+I{1,3})?|(?:(?:slight(?:ly)?|end[- ]on|(?:full|half)\s+step)\s+)?Class\s+I{1,3}(?:\s+div\s+[12])?\s+(?:on\s+)?(?:the\s+)?(?:right|left)(?:\s+side)?))*)(?=\s|$|[,.;])[\s,.;]*(.*)$/i;
-  const TX_GRAMMAR = /^((?:(?:extended|limited|comprehensive|full|interceptive|early)\s+)?(?:Ph\s+II?(?:\s+(?:and|&|\+)\s+Ph\s+II)?|comprehensive tx|limited tx|comprehensive|limited|recall|observation|observe|\d+\s*mo\s+recall|transfer|space maintenance|space maintainer|Phase I treatment|Comprehensive treatment|Spark(?:\s+aligners)?|habit appliance|retreat(?:ment)?(?:\s+or\s+retention)?|retention|retainers only|no tx|none|monitor)(?:\s+tx)?)\b[\s,.;]*(.*)$/i;
+  const TX_GRAMMAR = /^((?:(?:borderline|extended|limited|comprehensive|full|interceptive|early)\s+)?(?:Ph\s+II?(?:\s+(?:and|&|\+)\s+Ph\s+II)?|comprehensive tx|limited tx|comprehensive|limited|recall|observation|observe|\d+\s*(?:mo|months?)\s+recall|transfer|space maintenance|space maintainer|Phase I treatment|Comprehensive treatment|Spark(?:\s+aligners)?|habit appliance|retreat(?:ment)?(?:\s+or\s+retention)?|retention|retainers only|no tx|none|monitor)(?:\s+tx)?)\b[\s,.;]*(.*)$/i;
   const DURATION = /[,;]?\s*(?:(?:we(?:'re|\s+are)\s+)?looking\s+at\s+(?:about\s+|approximately\s+|around\s+|roughly\s+)?(?:the\s+)?|(?:and\s+)?(?:all\s+)?(?:the\s+)?(?:whole\s+|entire\s+|total\s+|overall\s+)?(?:tx|txs|treatments?|it|this)\s+(?:will\s+|should\s+|would\s+)?(?:probably\s+)?(?:take|takes|last|lasts)\s+(?:about\s+|approximately\s+|around\s+|roughly\s+)?|(?:for\s+)?(?:about|approximately|approx\.?|around|roughly)\s+)(\d+(?:\s*(?:-|to)\s*\d+)?\s*(?:mo|yrs?))\b/gi;
 
+  const KEEP_JOIN = ['txp', 'nv', 'notes', 'cc', 'next', 'instr'];
+  /* in sentences "or", "with", "but" and "plus" carry meaning ("braces" | "or Spark 20"), so they stay */
+  function cleanSentence(t, hasText) {
+    t = (t || '').replace(/^(?:[\s,;:]|\.(?!\d))+/, '').replace(/^(?:so|um+|uh+)\b[\s,]*/i, '').replace(/[\s,;:]+$/, '');
+    if (/^(?:the|a|an|and|of|is|are|was)$/i.test(t)) return '';
+    if (!hasText) t = t.replace(/^(?:and|or|but)\b[\s,]*/i, '');
+    return t.replace(/\s+(?:and|the|a|an|um+|uh+|so|is|are|has)$/i, '').trim();
+  }
   function cleanPiece(t) {
     if (/^\s*(?:the|a|an|and|but|or|of|so|um+|uh+|is|are|was)\s*[,.]?\s*$/i.test(t || '')) return '';
     t = (t || '').replace(/^(?:[\s,;:]|\.(?!\d))+/, '').replace(/^(?:and|or|so|um+|uh+)\b[\s,]*/i, '');
@@ -760,11 +788,16 @@
     if (!text) return;
     let prev = st.values[key] || '';
     let t = text;
-    if (prev && newPhrase && PROSE.includes(key) && !/[.!?;:\n]$/.test(prev.trim())) { st.values[key] = prev = prev.replace(/\s+$/, '') + '.'; }
+    const JOIN = /^(?:plus|and|or|with|but|then|followed|for|to|of|until|if|because|is|are)\b/i, HANG = /\b(plus|and|or|with|but|then|for|to|of|until|if|because)\s*$/i;
+    const hang = prev.match(HANG);
+    if (hang && new RegExp('^' + hang[1] + '\\b', 'i').test(t)) t = t.slice(hang[1].length).trim(); // "RPE plus" | "plus braces"
+    const flows = !!prev && (JOIN.test(t) || !!hang);
+    if (flows && /^[A-Z][a-z]+\b/.test(t) && JOIN.test(t)) t = t.charAt(0).toLowerCase() + t.slice(1);
+    if (prev && newPhrase && !flows && PROSE.includes(key) && !/[.!?;:\n]$/.test(prev.trim())) { st.values[key] = prev = prev.replace(/\s+$/, '') + '.'; }
     if (!prev || /\n$/.test(prev) || (newPhrase && PROSE.includes(key) && /[.!?]$/.test(prev.trim()))) t = cap(t);
     if (!prev) st.values[key] = t;
     else if (/\n$/.test(prev) || /^[.,;:)]/.test(t)) st.values[key] = prev + t;
-    else st.values[key] = prev + (((cfg && cfg.commaJoin) || (FIELD_OPTIONS[key] && FIELD_OPTIONS[key].multi)) && !/[.,;:]$/.test(prev) ? ', ' : ' ') + t;
+    else st.values[key] = prev + (((cfg && cfg.commaJoin) || (FIELD_OPTIONS[key] && FIELD_OPTIONS[key].multi)) && !flows && !/[.,;:]$/.test(prev) ? ', ' : ' ') + t;
   }
 
   /* Pure: apply one recognised phrase to the note state {values, active, history, justLabeled} */
@@ -782,7 +815,14 @@
     function place(key, text, depth) {
       depth = depth || 0;
       const f = fieldOf(key);
-      text = cleanPiece(text);
+      const orMore = key === 'tx' && !empty('tx') && String(text || '').match(/^\s*or\s+(.+)$/i);
+      if (orMore) {
+        const had = st.values.tx.trim(); st.values.tx = '';
+        place('tx', orMore[1], depth + 1);
+        st.values.tx = st.values.tx ? had + ' or ' + st.values.tx : had;
+        return;
+      }
+      text = KEEP_JOIN.includes(key) ? cleanSentence(text, !empty(key)) : cleanPiece(text);
       if (!f || !text) return;
       if (key === 'dentition' && /^(?:early mixed|late mixed|mixed|permanent|primary|adult)$/i.test((st.values.dentition || '').trim())) {
         text = st.values.dentition.trim() + ' ' + text; st.values.dentition = '';
@@ -809,7 +849,7 @@
           if (empty('time')) { appendValue(st, 'time', snapToOptions('time', d), cfg); return ''; }
           return st.values.time.replace(/\s/g, '') === d.replace(/\s/g, '') ? '' : m;
         });
-        text = cleanPiece(text);
+        text = key === 'txp' ? cleanSentence(text, !empty(key)) : cleanPiece(text);
       }
       if (key === 'tx' && has('txp')) {
         const g = text.match(TX_GRAMMAR);
@@ -962,6 +1002,32 @@
     '- Reply with the note only: no explanations, no markdown, no bullet points.'
   ].join('\n');
 
+  const TIDY_KEYS = ['cc', 'txp', 'nv', 'notes'];
+  const TIDY_PROMPT = [
+    'You tidy ONE line of an orthodontic chart note that was dictated with speech recognition.',
+    '- Turn run-on speech into short, clear clinical sentences. Remove filler and repeated words.',
+    '- Keep every tooth, number, side, appliance, product name and option exactly as given. Never add, remove or reorder a finding or a plan.',
+    '- Keep abbreviations as they are (pt, tx, exo, RPE, BTs, U6-6, Spark 20, Class II). Never spell out "exo".',
+    '- Keep doubt words such as possible, maybe, or, if.',
+    '- If it is already clear, return it unchanged. Reply with the line only.'
+  ].join('\n');
+  /* the things a tidy-up must never change: teeth, numbers, sides, classes, negatives, options, appliances */
+  function factsOf(t) {
+    return (String(t || '').toLowerCase().replace(/\bwithout\b/g, 'no ').match(/\b[ul][rl]?[1-8a-e](?:[-\/][1-8a-e])?s?\b|\d+(?:\.\d+)?|\b(?:i{1,3}|right|left|upper|lower|u|l|no|not|never|none|or|if|possibl[ey]|maybe|poss|might|except|before|after|until|exo|extract\w*|expos\w*|rpe|braces|spark|bitesync|elastics?|recall|surgery|ceph|pano|scan|bts|llha|tads?|herbst|nance|mara|ipr|bond|deliver|remove|refer\w*|crowding|spacing|crossbite|impacted|missing)\b/g) || [])
+      .map(w => w.replace(/^possibl[ey]$|^maybe$|^poss$|^might$/, 'possible').replace(/^(?:not|never|none)$/, 'no'))
+      .sort().join(' ');
+  }
+  /* returns the tidied line, or null when it must not be used */
+  function safeTidy(before, after) {
+    const a = String(after || '').replace(/\*\*/g, '').replace(/^\s*["“]|["”]\s*$/g, '').trim();
+    if (!a || a === before.trim() || a.length > before.length * 1.4 + 20 || factsOf(a) !== factsOf(before)) return null;
+    const words = t => t.toLowerCase().match(/[a-z]{2,}/g) || [];
+    const small = /^(?:and|the|an|is|are|was|be|will|to|of|for|in|on|at|by|with|then|if|pt|patient|tx|treatment)$/;
+    const had = words(before);
+    if (words(a).some(w => !small.test(w) && !had.some(h => h === w || (w.length > 4 && h.length > 4 && h.slice(0, 5) === w.slice(0, 5))))) return null;
+    return a;
+  }
+
   /* Read a "Label: text" note back into field values. Returns {values, found}. */
   function parseNote(tpl, text) {
     const lines = String(text || '').replace(/\r/g, '').replace(/\*\*/g, '').replace(/^```\w*|```$/gm, '').split('\n');
@@ -1079,8 +1145,8 @@
       snap: [[/\bthumb[- ]?suck(?:ing|er)?\b|\bsucks\s+(?:his|her|their)\s+thumb\b/gi, 'finger sucking (thumb)'], [/\b(?:finger|digit)[- ]?(?:sucking|habit)\b/gi, 'finger sucking'],
         [/\btongue[- ]?thrust(?:ing|er)?\b/gi, 'tongue thrust'], [/\blip\s+(?:chewing|biting|sucking)\b/gi, 'lip chewing'],
         [/\b(?:bruxism|bruxing|clenching|grinding(?:\s+(?:his|her|their)\s+teeth)?)\b/gi, 'grinding'], [/^(?:none|no habits?|no)\b\.?$/i, 'None']] },
-    tmj: { multi: true, chips: ['None', 'Clicking ({})', 'Popping ({})', 'Pain ({})'],
-      snap: [[/^(?:none|no|normal|wnl|negative|no issues|no problems|no symptoms)\b\.?$/i, 'None'],
+    tmj: { multi: true, chips: ['Normal', 'None', 'Clicking ({})', 'Popping ({})', 'Pain ({})'],
+      snap: [[/^(?:normal|wnl|fine)\b\.?$/i, 'Normal'], [/^(?:none|no|negative|no issues|no problems|no symptoms)\b\.?$/i, 'None'],
         SYMPTOM_SIDE('click(?:ing|s)?', 'clicking'), SYMPTOM_SIDE('pop(?:ping|s)?', 'popping'), SYMPTOM_SIDE('pain(?:ful)?', 'pain')] },
     sleep: { multi: true, chips: ['Normal', 'Snoring', 'Difficulty sleeping', 'Constant tiredness', 'Previous tx for sleep apnea ({})'],
       snap: [[/^(?:normal|fine|good|no issues|none|no problems)\b\.?$/i, 'Normal'], [/\bsnores\b/gi, 'snoring'],
@@ -1088,7 +1154,7 @@
         [/\b(?:always|constantly|very|often)\s+tired\b|\btired all the time\b|\bconstant(?:ly)?\s+tired(?:ness)?\b|\bfatigue\b/gi, 'constant tiredness']] },
     tx: { chips: ['Comprehensive treatment', 'Phase I treatment', 'Spark', 'Habit appliance', 'Space maintenance'],
       snap: [[/^comprehensive(?:\s+(?:tx|treatment))?\b/i, 'Comprehensive treatment'], [/^(?:Ph\s+I|phase\s+(?:1|one|I))(?:\s+(?:tx|treatment))?(?!I)\b/i, 'Phase I treatment'],
-        [/^spark(?:\s+aligners)?\b/i, 'Spark'], [/^transfer(?:\s+(?:tx|treatment))?\b/i, 'Transfer treatment'], [/^(\d+)\s*mo\s+recall\b/i, '$1 month recall'], [/^habit\s+appliance\b/i, 'Habit appliance'], [/^space\s+(?:maintenance|maintainer)\b/i, 'Space maintenance']] },
+        [/^spark(?:\s+aligners)?\b/i, 'Spark'], [/^transfer(?:\s+(?:tx|treatment))?\b/i, 'Transfer treatment'], [/^(\d+)\s*(?:mo|months?)\s+recall\b/i, '$1 month recall'], [/^habit\s+appliance\b/i, 'Habit appliance'], [/^space\s+(?:maintenance|maintainer)\b/i, 'Space maintenance']] },
     txp: { multi: true, chips: ['Braces', 'Spark', 'RPE', 'LLHA', 'MARA', 'Bite plate', 'Class II elastics', 'Class III elastics', 'CS Spring', 'Nance', 'Thumb crib', 'Bluegrass', 'E-arch', 'Occlusal guard', 'Bonded retainer ({})'],
       snap: [[/\bm\.?\s?a\.?\s?r\.?\s?a\b\.?|\bmar\s+a\b|\bmara\b/gi, 'MARA'], [/\bbite\s?plate\b/gi, 'bite plate'], [/\b(?:c\.?\s?s\.?|sea\s+s|see\s+s|cs)\s+spring\b/gi, 'CS Spring'],
         [/\bblue\s?grass\b/gi, 'Bluegrass'], [/\b(?:e|ee|easy|eat|the)[\s-]arch\b/gi, 'E-arch'], [/\b(?:occlusal|occlusive|night|nite)\s?(?:guard|splint|god)\b/gi, 'occlusal guard'],
@@ -1154,7 +1220,9 @@
     return rest.replace(new RegExp('(?<![\\w/-])(?:' + CK_TEETH + ')(?![\\w/-])', 'g'), ' ').replace(CK_REMARK, ' ').replace(/[(),.;:\n]/g, ' ').replace(/(^|\s)(?:and|to)(?=\s|$)/gi, ' ').replace(/\s+/g, ' ').trim();
   }
   /* {odd: [{key, label, words}], blank: [{key, label}]} — blank lines only once the dictation has moved past them */
-  function checkNote(tpl, values) {
+  function checkNote(tpl, values, heard) {
+    // Chrome has written "mod" for "mild": fine when typed, worth a look when it was heard
+    const modHeard = /\bmod\b/i.test(heard || '');
     const out = { odd: [], blank: [] };
     if (!needsStart(tpl)) return out;
     let last = -1;
@@ -1162,7 +1230,7 @@
     const filled = tpl.fields.filter(f => (values[f.key] || '').trim()).length;
     tpl.fields.forEach((f, i) => {
       const v = (values[f.key] || '').trim();
-      const words = oddWords(f.key, v);
+      const words = oddWords(f.key, v) || (modHeard && ['ob', 'oj', 'max', 'mand', 'cos'].includes(f.key) && (v.match(/\bmod\b/i) || [''])[0]);
       if (words) out.odd.push({ key: f.key, label: f.label, words });
       if (!v && !f.optional && i < last && filled >= 5) out.blank.push({ key: f.key, label: f.label });
     });
@@ -1265,7 +1333,7 @@
   ].join('\n');
 
   function loadSettings() {
-    const d = { lang: 'en-US', shortLabels: false, midSentence: true, includeEmpty: true, commaJoin: false, onDevice: false, custom: DEFAULT_CUSTOM, templatesJSON: '', waitStart: true };
+    const d = { lang: 'en-US', shortLabels: false, midSentence: true, includeEmpty: true, commaJoin: false, onDevice: false, custom: DEFAULT_CUSTOM, templatesJSON: '', waitStart: true, autoTidy: false };
     try { return Object.assign(d, JSON.parse(localStorage.getItem('orthoDictate.settings') || '{}')); } catch (e) { return d; }
   }
   function saveSettings(s) { try { localStorage.setItem('orthoDictate.settings', JSON.stringify(s)); } catch (e) {} }
@@ -1369,7 +1437,7 @@
     }
     function renderNote() { noteEl.textContent = buildNote(state.tpl, state.values, settings.includeEmpty, settings.shortLabels); renderChecks(); }
     function renderChecks() {
-      const c = checkNote(state.tpl, state.values), odd = new Set(c.odd.map(o => o.key));
+      const c = checkNote(state.tpl, state.values, state.heard.filter(h => !h.skipped).map(h => h.text).join(' ')), odd = new Set(c.odd.map(o => o.key));
       bodyEl.querySelectorAll('.f').forEach(el => el.classList.toggle('chk', odd.has(el.dataset.key)));
       const link = (x, extra) => '<button data-go="' + escapeHtml(x.key) + '">' + escapeHtml(x.label) + '</button>' + (extra ? ' (“' + escapeHtml(extra) + '”)' : '');
       const box = $('.checks');
@@ -1501,7 +1569,7 @@
       };
       rec.onend = () => {
         if (state.want) setTimeout(() => { if (state.want) try { spawn(); } catch (e) {} }, 250);
-        else { micBtn.classList.remove('live'); status('Stopped', 'Click the mic (or Alt+D) to continue.'); }
+        else { micBtn.classList.remove('live'); status('Stopped', 'Click the mic (or Alt+D) to continue.'); if (settings.autoTidy && aiStatus === 'available') doTidy(true); }
       };
       state.rec = rec;
       try { rec.start(); } catch (e) { status('Could not start', String(e.message || e)); }
@@ -1536,10 +1604,12 @@
     /* ---- AI tidy-up ---- */
     const pasteBox = $('.paste'), pasteTa = $('.paste textarea'), tidyBtn = $('[data-act="tidy"]');
     const AI_OPTS = { expectedInputs: [{ type: 'text', languages: ['en'] }], expectedOutputs: [{ type: 'text', languages: ['en'] }] };
+    let aiStatus = 'unavailable';
     (async () => {
       try {
         if (!global.LanguageModel) return;
         const a = await global.LanguageModel.availability(AI_OPTS);
+        aiStatus = a || 'unavailable';
         if (a && a !== 'unavailable') tidyBtn.classList.remove('hide');
       } catch (e) {}
     })();
@@ -1553,19 +1623,34 @@
       toast('Tidied ✔ — please read it over. ↶ Undo goes back.');
       return true;
     }
-    async function doTidy() {
-      if (!global.LanguageModel) return;
+    /* Chrome's own AI, on this computer. Only the free-text lines, one at a time; a line whose teeth, numbers,
+       sides, options or appliances would change is left exactly as dictated. */
+    async function doTidy(auto) {
+      if (!global.LanguageModel || tidyBtn.disabled) return;
+      const todo = state.tpl.fields.filter(f => TIDY_KEYS.includes(f.key) && (state.values[f.key] || '').trim().split(/\s+/).length > 5).map(f => ({ key: f.key, label: f.label, text: state.values[f.key] }));
+      if (!todo.length) { if (!auto) toast('Nothing to tidy: the longer lines are already short.'); return; }
+      const heard = state.heard;
       tidyBtn.disabled = true; const label = tidyBtn.textContent; tidyBtn.textContent = '✨ Tidying…';
       try {
         const session = await global.LanguageModel.create(Object.assign({
-          initialPrompts: [{ role: 'system', content: AI_PROMPT }],
+          initialPrompts: [{ role: 'system', content: TIDY_PROMPT }],
           monitor(m) { m.addEventListener('downloadprogress', e => toast('Downloading Chrome\'s AI model (one time)… ' + Math.round((e.loaded || 0) * 100) + '%')); }
         }, AI_OPTS));
-        const out = await session.prompt(noteText());
+        aiStatus = 'available';
+        const before = { values: Object.assign({}, state.values), active: state.active }, done = [], kept = [];
+        for (const l of todo) {
+          const one = session.clone ? await session.clone() : session; // each line on its own
+          const out = safeTidy(l.text, await one.prompt(l.label + ': ' + l.text).then(t => t.replace(new RegExp('^\\s*' + escapeRe(l.label) + '\\s*:\\s*', 'i'), '')));
+          if (one !== session) try { one.destroy(); } catch (e) {}
+          if (state.heard !== heard) return; // a new note was started meanwhile
+          if (state.values[l.key] !== l.text) continue; // edited or dictated meanwhile
+          if (out) { state.values[l.key] = out; done.push(l.label); } else kept.push(l.label);
+        }
         try { session.destroy(); } catch (e) {}
-        applyTidied(out);
+        if (done.length) { state.history.push(before); refreshAll(); toast('Tidied: ' + done.join(', ') + '. Please read it over. ↶ Undo goes back.'); }
+        else if (!auto) toast('Left as dictated: ' + (kept.join(', ') || 'nothing to change') + '.');
       } catch (e) {
-        toast('Chrome\'s built-in AI could not run here (' + (e.message || e) + '). Use 🤖 Copy for AI instead.', true);
+        if (!auto) toast('Chrome\'s built-in AI could not run here (' + (e.message || e) + '). Use 🤖 Copy for AI instead.', true);
       } finally { tidyBtn.disabled = false; tidyBtn.textContent = label; }
     }
     async function doAiCopy() {
@@ -1605,6 +1690,9 @@
         <label><input type="checkbox" data-s="midSentence" ${settings.midSentence ? 'checked' : ''}> Recognize field names without pausing, in any order (the note is always printed in template order)</label>
         <label><input type="checkbox" data-s="commaJoin" ${settings.commaJoin ? 'checked' : ''}> Put a comma between phrases (each pause = new phrase)</label>
         <label><input type="checkbox" data-s="waitStart" ${settings.waitStart ? 'checked' : ''}> Consult: don't write anything until I say “chief complaint”, “last dental visit” or “skeletal class”</label>
+        <h4>Automatic cleanup</h4>
+        <label><input type="checkbox" data-s="autoTidy" ${settings.autoTidy ? 'checked' : ''} ${aiStatus === 'unavailable' ? 'disabled' : ''}> Tidy the longer lines by itself when I stop the mic (Chief Complaint, Treatment Plan, Next Visit, Notes)</label>
+        <div class="help">${aiStatus === 'unavailable' ? 'Not available: this computer or this version of Chrome does not have the built-in AI.' : aiStatus === 'available' ? 'Ready on this computer. Nothing leaves it.' : 'Available after a one-time download: click ✨ Tidy up once with a note open.'}</div>
         <h4>Note</h4>
         <label><input type="checkbox" data-s="shortLabels" ${settings.shortLabels ? 'checked' : ''}> Short headings in the note (CC, LDV, OB, OJ, U Midline, OH, Tx, TxP, NV, E, BB, U, L)</label>
         <label><input type="checkbox" data-s="includeEmpty" ${settings.includeEmpty ? 'checked' : ''}> Keep empty fields as blank labels (e.g. “Crossbite:”)</label>
@@ -1719,7 +1807,7 @@
     return { root, focusField, toggleMic, getNote: noteText, selectTemplate };
   }
 
-  global.OrthoDictate = { FIELD_OPTIONS, snapToOptions, mount, normalize, postField, applySegment, preFix, oddWords, checkNote, findStart, needsStart, parseNote, readEditedNote, AI_PROMPT, routeSegment, compileTemplate, buildNote, DEFAULT_TEMPLATES, parseCustom };
+  global.OrthoDictate = { FIELD_OPTIONS, snapToOptions, mount, normalize, postField, applySegment, preFix, oddWords, checkNote, findStart, needsStart, parseNote, readEditedNote, factsOf, safeTidy, AI_PROMPT, routeSegment, compileTemplate, buildNote, DEFAULT_TEMPLATES, parseCustom };
 })(typeof window !== 'undefined' ? window : globalThis);
 (function () {
   'use strict';
